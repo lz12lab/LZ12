@@ -1,0 +1,280 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  font:
+    14px/1.6 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  --fg: #202124;
+  --bg: #fff;
+  --muted: #69717b;
+  --side: #f6f7f9;
+  --line: #e5e7eb;
+  --accent: #165bd7;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #f9f9f9;
+    --bg: #202122;
+    --muted: #abafb6;
+    --line: #414346;
+    --side: #18191a;
+    --accent: #91b8ff;
+  }
+}
+body {
+  background: var(--side);
+  color: var(--fg);
+  margin: 0;
+}
+header,
+header b,
+.line,
+button,
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header {
+  padding: 15px 4%;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+header b {
+  font-size: 17px;
+}
+svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+header svg {
+  width: 20px;
+  height: 20px;
+}
+main {
+  max-width: 880px;
+  margin: 6vh auto;
+  padding: 0 24px;
+}
+h1 {
+  font-size: 25px;
+}
+h2 {
+  font-size: 19px;
+}
+h1,
+h2 {
+  letter-spacing: -0.02em;
+  margin: 12px 0;
+}
+small,
+p {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+section,
+.gate,
+.editor {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 12px;
+  margin: 18px 0;
+}
+.gate,
+.editor {
+  padding: 28px;
+  width: min(94%, 460px);
+  box-shadow: 0 8px 32px #0000000b;
+}
+.gate {
+  margin: 10vh auto;
+  text-align: center;
+}
+.hero,
+.empty svg {
+  height: 38px;
+  width: 38px;
+  margin-top: 15px;
+  stroke-width: 1.5;
+}
+.gate button,
+.gate input {
+  width: 100%;
+  margin-top: 10px;
+}
+.line {
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+.spacer,
+.search {
+  flex: 1;
+}
+.search {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding-left: 13px;
+  min-width: 165px;
+}
+.search input {
+  border: none;
+  margin: 0;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 12px;
+  min-width: 0;
+}
+input,
+select,
+textarea {
+  display: block;
+  width: 100%;
+  margin: 5px 0;
+  resize: vertical;
+}
+button {
+  cursor: pointer;
+  justify-content: center;
+  font-weight: 500;
+  border-color: transparent;
+  gap: 6px;
+}
+button:hover {
+  background: var(--side);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.primary,
+.primary:hover,
+.toast {
+  background: var(--fg);
+  color: var(--bg);
+}
+.danger {
+  color: #de4141;
+}
+.row {
+  width: 100%;
+  text-align: left;
+  gap: 15px;
+  justify-content: start;
+  overflow-wrap: anywhere;
+}
+.row small {
+  display: block;
+}
+.pill {
+  padding: 3px 9px;
+  font-size: 12px;
+  border-radius: 8px;
+  background: var(--side);
+  white-space: nowrap;
+}
+.ask {
+  color: var(--accent);
+}
+.auto {
+  color: #b67110;
+}
+.empty {
+  padding: 50px 0;
+  text-align: center;
+}
+.mask {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0006;
+}
+.editor {
+  max-height: 93dvh;
+  overflow: auto;
+  margin: 0;
+}
+.editor label {
+  display: block;
+  margin: 12px 0;
+}
+.toast {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 14px;
+  padding: 12px 20px;
+}
+.copytemp {
+  position: fixed;
+  top: -3000px;
+}
+@media (max-width: 600px) {
+  header small {
+    display: none;
+  }
+  main {
+    padding: 0 12px;
+  }
+  header button {
+    padding: 6px;
+  }
+  .editor {
+    padding: 16px;
+  }
+}
+
+.editor summary {
+  cursor: pointer;
+  padding: 8px 0;
+}
+.toast {
+  pointer-events: none;
+}
+
+.permissions {
+  border-top: 1px solid #8885;
+  padding-top: 12px;
+}
+.permissions label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  cursor: pointer;
+  margin: 6px 0;
+}
+.permissions input {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  accent-color: #3786ed;
+}
+.permissions .full {
+  font-weight: 600;
+  font-size: 15px;
+}
+.permissions .checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  margin-bottom: 10px;
+}

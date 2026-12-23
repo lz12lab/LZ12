@@ -2,7 +2,7 @@
 # LZ12 user installer. Run as the account that will own the workspace.
 set -Eeuo pipefail
 umask 077
-version=v1.0.1
+version=v1.1.0
 root="$HOME/.local/share/lz12"
 base="$HOME/.local/bin"
 port=${LZ12_PORT:-3002}
@@ -35,7 +35,7 @@ trap cleanup EXIT
 fetch() { curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 3 "$1" -o "$2"; }
 mkdir "$stage/app"
 if [[ -n ${LZ12_SOURCE_DIR:-} ]]; then
-  (cd "$LZ12_SOURCE_DIR" && cp -R LICENSE src public index.html package.json package-lock.json terminal.py ./*.mjs "$stage/app/")
+  (cd "$LZ12_SOURCE_DIR" && cp -R LICENSE src vault public index.html package.json package-lock.json terminal.py ./*.mjs "$stage/app/")
 else
   fetch "https://codeload.github.com/lz12lab/LZ12/tar.gz/refs/tags/$version" "$stage/app.tgz"
   tar -xzf "$stage/app.tgz" --strip-components=1 -C "$stage/app"

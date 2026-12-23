@@ -219,6 +219,7 @@ export function launch(chat, opts, update, finish) {
     finish(err)
   }
   const job = {
+    pid: child.pid,
     confirmConnector(label) {
       return new Promise((resolve) =>
         ask(label, (yes) => resolve(yes === true)),

@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Linux installer](install.sh) · [MIT](LICENSE) · [Releases](https://github.com/lz12lab/LZ12/releases)
 
-LZ12 is a self-hosted web workspace for **Codex CLI and Claude Code**. Start a task in one assistant, review what will be shared, and let the other continue in the same folder and chat.
+LZ12 is a self-hosted web workspace for **Codex CLI and Claude Code**. Start a task in one assistant, review what will be shared, and let the other continue in the same folder and chat. The built-in vault lets you grant one credential action to a project chat and review its use in an audit log.
 
 English is the default. Choose **Settings → Language → 简体中文** for Chinese. The preference stays in this browser.
 
@@ -11,13 +11,13 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.0/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.1/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -35,7 +35,7 @@ The installer checks prerequisites, uses Node.js 24+ or installs a private Node.
 From your computer, replace the SSH destination below with your own.
 
 ```bash
-ssh -N -L 3002:127.0.0.1:3002 user@server
+ssh -N -L 3002:127.0.0.1:3002 -L 3003:127.0.0.1:3003 user@server
 ```
 
 Open the same loopback URL locally. For Google OAuth, add `-L 34129:127.0.0.1:34129` to the tunnel. The SSH view inside LZ12 opens a shell on the machine running the service. Its optional OpenSSH mode requires a local SSH server with an Ed25519 host key.
@@ -47,6 +47,10 @@ These screenshots use a fictional demo project. Select an image for the full res
 | Workspace | Assistant handoff |
 | --- | --- |
 | [![Workspace](docs/images/workspace.png)](docs/images/workspace.png) | [![Assistant handoff](docs/images/handoff.png)](docs/images/handoff.png) |
+
+| Credential vault | Choose a credential in chat |
+| --- | --- |
+| [![Credential vault](docs/images/vault.png)](docs/images/vault.png) | [![Choose a credential in chat](docs/images/credential-picker.png)](docs/images/credential-picker.png) |
 
 | File manager | Connectors |
 | --- | --- |
@@ -84,6 +88,18 @@ Open **Connectors**, choose a provider, then set the scope and permissions. Conn
 | Custom MCP | Enter a trusted HTTPS Streamable HTTP endpoint. Optional bearer token or X-API-Key. |
 
 Write operations require approval. Custom MCP tools always ask for approval and rely on server annotations for read-only filtering. Review permissions at the provider too. Removing local credentials does not revoke tokens remotely.
+
+## Credential vault
+
+1. Open **Vault** in the sidebar. Set a master password and export an encrypted backup. Losing the password means losing access. A new entry needs just a name and a secret. It starts private.
+2. To share an action, choose the allowed projects, target and operations. Require approval or enable automatic use. Pick from 17 preset SSH checks or an HTTPS status check against a fixed target. Verify the SSH host fingerprint through a trusted channel on first use.
+3. In the composer, select **+ → Select credential** and choose an alias and action. Access lasts one turn by default. You can extend it to the current project, chat and assistant. Locking the vault revokes grants. Open **Audit log** to review grants, denials and outcomes.
+
+**Trust boundary.** Tools request an alias and action. The browser uses Argon2id and AES-GCM to encrypt the vault. Decrypted secrets remain in browser memory while unlocked. The service briefly handles the selected credential during execution. The public build runs a separate process on a separate port under the same OS account. This provides no hardware isolation. Full access allows arbitrary SSH commands that can modify files or send data elsewhere. Prefer preset checks. Using the SSH password for sudo requires separate authorization.
+
+Vault results mask the selected secret and common encodings including Base64, URL encoding and hex. This cannot cover every transformation, ordinary terminal output or outbound traffic. Connectors use separate storage. The encrypted file lives at `~/.local/state/lz12/vault/vault.json`. Adjacent `audit.jsonl` files store plaintext metadata including timestamps, assistant, project path, chat ID, alias, operation, target and outcome. Keep these files private and avoid sensitive aliases.
+
+The vault listens on `127.0.0.1:3003` by default, one port above the workspace. Forward both ports as shown above for remote use. Set `LZ12_VAULT_PORT` at launch to change the port or `LZ12_VAULT=0` to disable the vault.
 
 ## Data and privacy
 

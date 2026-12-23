@@ -23,6 +23,7 @@ import {
   Minus,
   Globe,
   Keyboard,
+  KeyRound,
   FolderSearch,
   Settings,
   SquarePen,
@@ -33,6 +34,7 @@ import { api, Icon, name } from './panels'
 export const links = {
   storage: [Files, translateUI('文件管理器')],
   ssh: [Terminal, 'SSH'],
+  vault: [KeyRound, translateUI('密钥仓库')],
   review: [GitPullRequest, translateUI('代码审查')],
   plugins: [Blocks, translateUI('插件')],
   connectors: [Cable, translateUI('连接器')],
@@ -47,6 +49,7 @@ export const commands = [
   ['find', translateUI('搜索文件'), '⌘ P', FolderSearch],
   ['folder', translateUI('打开文件夹'), '', Files],
   ['ssh', 'SSH', '', Terminal],
+  ['vault', translateUI('密钥仓库'), '', KeyRound],
   ['storage', translateUI('文件管理器'), '', Files],
   ['terminal', translateUI('打开终端'), '⌃ `', Terminal],
   ['browser', translateUI('浏览器'), '', Globe],

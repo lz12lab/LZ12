@@ -1,3 +1,4 @@
+import { tr, label as vaultLabel } from '../vault/locale.mjs'
 import { translateUI, language, switchLanguage } from './i18n.mjs'
 import Connectors from './Connectors'
 import WebSSH from './WebSSH'
@@ -85,6 +86,7 @@ import {
   ListFilter,
   CircleSmall,
   Keyboard,
+  KeyRound,
   Columns2,
   GitFork,
   Pin as Tack,
@@ -147,6 +149,115 @@ function ago(t) {
       : m < 1440
         ? Math.floor(m / 60) + translateUI(' 小时')
         : Math.floor(m / 1440) + translateUI(' 天')
+}
+function openVault() {
+  const url = new URL('/vault', location.origin)
+  url.searchParams.set('lang', language)
+  window.open(url.href, '_blank', 'noopener,noreferrer')
+}
+function VaultPicker({ choose, path, id, agent }) {
+  const [scope, setScope] = use('turn')
+  const [data, setData] = use(null),
+    [term, setTerm] = use(''),
+    [reload, refresh] = use(0)
+  useEffect(() => {
+    let live = true
+    const update = () => refresh((n) => n + 1)
+    window.addEventListener('focus', update)
+    setData(null)
+    api('vaultChoices', { path, id, agent })
+      .then((v) => {
+        if (live) setData(v)
+      })
+      .catch(() => {
+        if (live)
+          setData({ items: [], message: tr('无法连接密钥仓库，请刷新重试。') })
+      })
+    return () => {
+      live = false
+      window.removeEventListener('focus', update)
+    }
+  }, [reload])
+  const rows =
+    data?.items.filter((x) =>
+      (x.alias + ' ' + x.action)
+        .toLowerCase()
+        .includes(term.trim().toLowerCase()),
+    ) || []
+  return (
+    <>
+      <h3>{tr('选择密钥')}</h3>
+      <p>
+        <span title={path}>{name(path)}</span> · {agents[agent]}
+        {tr('。仅列出此项目可用的操作。')}
+      </p>
+      <div className="below">
+        {[
+          ['turn', tr('仅本轮')],
+          ['session', tr('当前会话')],
+        ].map(([k, label]) => (
+          <button
+            key={k}
+            aria-pressed={scope === k}
+            className={scope === k ? 'selected' : ''}
+            onClick={() => setScope(k)}
+          >
+            {scope === k && <Check />}
+            {label}
+          </button>
+        ))}
+        {data?.session && (
+          <button
+            onClick={() =>
+              api('revokeVault', { path, id, agent }).then(setData)
+            }
+          >
+            {tr('撤销会话授权')}
+          </button>
+        )}
+      </div>
+      <p>{tr('授权仅限所选凭据和操作。锁定仓库会终止授权。')}</p>
+      {data?.items.length > 0 && (
+        <input
+          autoFocus
+          placeholder={tr('搜索别名或操作')}
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+        />
+      )}
+      <div className="skillList">
+        {rows.map((x) => (
+          <button
+            key={JSON.stringify([x.alias, x.action])}
+            onClick={() => choose({ ...x, scope })}
+          >
+            <KeyRound />
+            <div>
+              {x.alias}
+              <p>
+                {vaultLabel(x.action)} ·{' '}
+                {x.mode === 'auto' ? tr('自动使用') : tr('每次确认')}
+              </p>
+            </div>
+          </button>
+        ))}
+      </div>
+      {!rows.length && (
+        <p role="status">
+          {!data
+            ? tr('正在连接密钥仓库…')
+            : vaultLabel(data.message) || tr('未找到匹配的密钥')}
+        </p>
+      )}
+      <div className="below">
+        <button onClick={openVault}>
+          <ArrowUpRight />
+          {tr('打开密钥仓库')}
+        </button>
+        <button onClick={() => refresh((n) => n + 1)}>{tr('刷新列表')}</button>
+      </div>
+    </>
+  )
 }
 function Modal({ close, children }) {
   return (
@@ -475,17 +586,19 @@ function App() {
       on ? '#ssh' : id ? '#chat/' + id : location.pathname,
     )
   }
-  const [pinned, pin] = persistent('links-v3', [
+  const [pinned, pin] = persistent('links-v4', [
       ...new Set(
         (
           JSON.parse(
-            localStorage.getItem('links-v2') ||
+            localStorage.getItem('links-v3') ||
+              localStorage.getItem('links-v2') ||
               localStorage.getItem('links') ||
               'null',
           ) || ['storage', 'review', 'plugins']
         )
           .flatMap((x) => (x === 'storage' ? [x, 'ssh'] : [x]))
-          .concat('ssh', 'connectors'),
+          .concat('ssh', 'connectors')
+          .flatMap((x) => (x === 'ssh' ? [x, 'vault'] : [x])),
       ),
     ]),
     [filter, filterBy] = use(translateUI('全部')),
@@ -504,6 +617,7 @@ function App() {
     [modal, dialog] = use(''),
     [menu, open] = use(''),
     [text, type] = use(''),
+    [chosenKey, chooseKey] = use(null),
     [files, attach] = use([]),
     [query, search] = use(''),
     [sending, wait] = use(false),
@@ -535,6 +649,13 @@ function App() {
     cwd =
       chat?.path || (state.projects.includes(path) ? path : state.projects[0]),
     busy = chat?.busy || sending
+  const keyScope = JSON.stringify([id, cwd, active])
+  const selectedKey = chosenKey?.scope === keyScope ? chosenKey.item : null
+  useEffect(() => {
+    chooseKey(null)
+    dialog((m) => (m === 'vaultPicker' ? '' : m))
+  }, [keyScope])
+
   const models =
     active === 'codex'
       ? auth.models
@@ -900,6 +1021,13 @@ function App() {
     }
   }
   function show(x) {
+    if (x === 'vault') {
+      dialog('')
+      open('')
+      openVault()
+      return
+    }
+
     if (x === 'ssh') {
       open('')
       dialog('')
@@ -1010,6 +1138,7 @@ function App() {
       return flash(translateUI('对话已变化，请重新交接'))
     }
     if (chat?.busy && content.trim() && !sending) {
+      if (selectedKey) return flash(tr('请等待当前任务完成后再发送密钥引用'))
       if (files.length)
         return flash(translateUI('请等待当前任务完成后发送附件'))
       wait(true)
@@ -1056,6 +1185,7 @@ function App() {
         effort,
         review,
         plan: plan && !review,
+        vaultRef: !review && content === text ? selectedKey : undefined,
         reviewer: reviewerKey,
         text: content,
         files: payload,
@@ -1068,6 +1198,7 @@ function App() {
       history.replaceState(null, '', '#chat/' + r.id)
       select(r.id)
       type('')
+      chooseKey(null)
       attach([])
       stick(true)
     } catch (e) {
@@ -1671,6 +1802,23 @@ function App() {
                 </button>
               )}
               <div className="composer">
+                {selectedKey && (
+                  <div className="attachments">
+                    <button
+                      title={tr('移除密钥引用')}
+                      onClick={() => chooseKey(null)}
+                    >
+                      <KeyRound />
+                      <span className="clip">
+                        {selectedKey.alias} · {vaultLabel(selectedKey.action)} ·{' '}
+                        {selectedKey.scope === 'session'
+                          ? tr('当前会话')
+                          : tr('仅本轮')}
+                      </span>
+                      <X />
+                    </button>
+                  </div>
+                )}
                 {!!files.length && (
                   <div className="attachments">
                     {files.map((f, i) => (
@@ -1797,6 +1945,10 @@ function App() {
                       >
                         <Paperclip />
                         {translateUI('添加照片和文件')}
+                      </button>
+                      <button onClick={() => show('vaultPicker')}>
+                        <KeyRound />
+                        {tr('选择密钥')}
                       </button>
                       <button onClick={() => show('skills')}>
                         <LayoutGrid />
@@ -2054,6 +2206,18 @@ function App() {
               pane('browser')
             }}
           />
+          {modal === 'vaultPicker' && (
+            <VaultPicker
+              path={cwd}
+              id={chat?.id}
+              agent={active}
+              choose={(item) => {
+                chooseKey({ scope: keyScope, item })
+                dialog('')
+                setTimeout(() => input.current?.focus(), 30)
+              }}
+            />
+          )}
           {modal === 'connectors' &&
             (cwd ? (
               <Connectors
@@ -2539,11 +2703,11 @@ function App() {
           {modal === 'account' && (
             <>
               <h3>{translateUI('设置')}</h3>
-              <p>{language === 'zh' ? '语言' : 'Language'}</p>
+              <p>{language === 'zh' ? tr('语言') : 'Language'}</p>
               <div className="inline">
                 {[
                   ['en', 'English'],
-                  ['zh', '简体中文'],
+                  ['zh', tr('简体中文')],
                 ].map(([key, label]) => (
                   <button
                     key={key}

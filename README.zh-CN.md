@@ -2,7 +2,7 @@
 
 [English](README.md) · [Linux 安装脚本](install.sh) · [MIT](LICENSE) · [发布版本](https://github.com/lz12lab/LZ12/releases)
 
-LZ12 是一款自托管的 Web 工作台，把 Codex CLI 和 Claude Code 放在同一个界面里。你可以在同一个项目、同一条聊天中切换助手，预览和编辑即将交接的内容。
+LZ12 是一款自托管的 Web 工作台，把 Codex CLI 和 Claude Code 放在同一个界面里。你可以在同一个项目、同一条聊天中切换助手，预览和编辑即将交接的内容。 内置密钥仓库支持按项目、会话和操作授权，并记录调用结果。
 
 首次启动显示英文。点击 **Settings → Language → 简体中文** 即可切换，浏览器会保存选择。切换时页面会刷新，请先保存草稿。
 
@@ -11,13 +11,13 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI 和 Claude Code 放在�
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.0/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.1/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -35,7 +35,7 @@ bash install.sh
 在自己的电脑上建立 SSH 隧道，将下方目标替换为实际账号和服务器。
 
 ```bash
-ssh -N -L 3002:127.0.0.1:3002 user@server
+ssh -N -L 3002:127.0.0.1:3002 -L 3003:127.0.0.1:3003 user@server
 ```
 
 然后在本机打开同一个回环地址。Google OAuth 还需要添加 `-L 34129:127.0.0.1:34129`。应用里的 SSH 入口默认打开运行 LZ12 的主机终端，可选 OpenSSH 模式需要本机 SSH 服务和 Ed25519 主机密钥。
@@ -47,6 +47,10 @@ ssh -N -L 3002:127.0.0.1:3002 user@server
 | 聊天工作台 | 跨助手交接 |
 | --- | --- |
 | [![聊天工作台](docs/images/workspace.png)](docs/images/workspace.png) | [![跨助手交接](docs/images/handoff.png)](docs/images/handoff.png) |
+
+| 密钥仓库 | 在对话中选择凭据 |
+| --- | --- |
+| [![密钥仓库](docs/images/vault.png)](docs/images/vault.png) | [![在对话中选择凭据](docs/images/credential-picker.png)](docs/images/credential-picker.png) |
 
 | 文件管理器 | 连接器 |
 | --- | --- |
@@ -73,6 +77,18 @@ ssh -N -L 3002:127.0.0.1:3002 user@server
 - **自动化**支持本地技能、缓存插件、常用站点及服务运行期间的定时任务。
 - **聊天管理**支持搜索、置顶、分支、归档和直接删除。设置中的「清除所有记忆」会先列出受影响的项目。
 - **连接器**支持 GitHub、Gmail、Google Drive、Google Calendar 和自定义 HTTPS Streamable HTTP MCP。默认仅当前项目、只读，启用后可以使用 `@` 引用。写入操作和自定义 MCP 调用需确认。登录凭据由使用者自行提供。
+
+## 密钥仓库与授权
+
+1. 在侧边栏打开**密钥仓库**，设置主密码并导出加密备份。请妥善保管主密码，遗失后无法恢复。新增凭据只需名称和密码或密钥，默认仅自己可用。
+2. 需要助手调用时，选择允许的项目、目标和操作，设置每次确认或自动使用。支持 17 项预设 SSH 检查以及固定目标的 HTTPS 状态检查。首次连接 SSH 时，请通过可信渠道核对主机指纹。
+3. 在输入框点击 **＋ → 选择密钥**，选择别名和操作。默认仅本轮有效，也可授权给当前项目、对话和助手。锁定仓库会撤销授权。打开**审计日志**查看授权、拒绝和执行结果。
+
+**权限边界**。工具接收别名和操作。仓库在浏览器内使用 Argon2id 和 AES-GCM 加密，解锁后明文会留在浏览器内存中，执行服务会短暂接触所用凭据。公开版采用独立进程和端口，与工作台共用系统账号，不提供硬件隔离。完全许可允许任意 SSH 命令，可能修改文件或向外发送数据。建议优先使用预设检查。使用 SSH 密码进行 sudo 认证需要额外授权。
+
+仓库返回给助手的结果会过滤当前密钥的明文、Base64、URL 编码和十六进制等常见形式。过滤无法覆盖所有变形、普通终端输出或对外网络请求。连接器另行存储凭据。加密文件位于 `~/.local/state/lz12/vault/vault.json`。同目录的 `audit.jsonl` 及轮转文件以明文保存时间、助手、项目路径、对话标识、别名、操作、目标和状态，请勿公开或在别名中写入敏感信息。
+
+仓库默认监听 `127.0.0.1:3003`，端口为工作台端口加一。远程使用时按上文转发两个端口。启动时可用 `LZ12_VAULT_PORT` 指定端口或用 `LZ12_VAULT=0` 关闭仓库。
 
 ## 数据和隐私
 
