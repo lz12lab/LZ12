@@ -11,13 +11,13 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI、Claude Code 和 Googl
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.2.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.3.0/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.2.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.3.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -27,6 +27,17 @@ bash install.sh
 1. 在安装机器打开 [http://127.0.0.1:3002](http://127.0.0.1:3002)。
 2. 打开终端，按需运行 `codex login`、`claude auth login` 或 `agy login --no-browser`。远程主机上的 Codex 可尝试 `codex login --device-auth`。完成后在设置里刷新账号状态。如果 Codex 模型列表为空，在终端运行一次 `codex` 后刷新。
 3. 打开个人目录下的可信文件夹，选择助手、模型和权限等级，开始对话。
+
+### 智能体团队
+
+从侧边栏打开**智能体团队**，选择模板或配置一名组长和一至六名成员。每个角色都可以独立选择 Codex、Claude Code 或 Antigravity，请先登录对应的 CLI。组长拆分任务，LZ12 并行分派，组长再汇总报告。每次只分派一层，同一项目一次运行一个团队。
+
+![三个服务商的团队配置示例](docs/images/teams.png)
+
+- 目标会发送给所有选中的服务商，组长会收到每位成员最多 6,000 个字符的报告。请勿填写密钥。团队不自动附带普通对话、密钥仓库授权或连接器会话。各 CLI 的本地配置和权限仍然生效。
+- 在已有提交的 Git 根目录，每位成员从 HEAD 创建独立工作树，不含未提交内容。审阅补丁后手动应用。冲突或基准变更时请手动整合。工作树会保留供核查。其他目录仅允许共享只读或计划模式。工作树和计划提示不提供系统级安全隔离。
+- 暂停会挂起本地 CLI 进程组，远端请求可能继续。Codex 支持实时引导，其余指令排队到下一轮。Token 显示各 CLI 最近报告的用量，不能当作计费总量，缺失时显示横线。
+- 运行记录和工作树按项目路径分组保存在本机 `~/.local/state/lz12/teams`，请妥善保管。角色模板保存在当前浏览器中。重启服务会中断运行中的团队。
 
 ### Google Antigravity
 

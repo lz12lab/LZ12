@@ -260,6 +260,7 @@ function VaultPicker({ choose, path, id, agent }) {
     </>
   )
 }
+import Teams from './Teams'
 function Modal({ close, children }) {
   return (
     <div className="veil" onMouseDown={close}>
@@ -627,20 +628,23 @@ function App() {
       on ? '#ssh' : id ? '#chat/' + id : location.pathname,
     )
   }
-  const [pinned, pin] = persistent('links-v4', [
-      ...new Set(
-        (
-          JSON.parse(
-            localStorage.getItem('links-v3') ||
-              localStorage.getItem('links-v2') ||
-              localStorage.getItem('links') ||
-              'null',
-          ) || ['storage', 'review', 'plugins']
-        )
-          .flatMap((x) => (x === 'storage' ? [x, 'ssh'] : [x]))
-          .concat('ssh', 'connectors')
-          .flatMap((x) => (x === 'ssh' ? [x, 'vault'] : [x])),
-      ),
+  const [pinned, pin] = persistent('links-v5', [
+      'teams',
+      ...(JSON.parse(localStorage.getItem('links-v4') || 'null') || [
+        ...new Set(
+          (
+            JSON.parse(
+              localStorage.getItem('links-v3') ||
+                localStorage.getItem('links-v2') ||
+                localStorage.getItem('links') ||
+                'null',
+            ) || ['storage', 'review', 'plugins']
+          )
+            .flatMap((x) => (x === 'storage' ? [x, 'ssh'] : [x]))
+            .concat('ssh', 'connectors')
+            .flatMap((x) => (x === 'ssh' ? [x, 'vault'] : [x])),
+        ),
+      ]),
     ]),
     [filter, filterBy] = use(translateUI('全部')),
     [plan, planning] = use(false),
@@ -2279,6 +2283,15 @@ function App() {
               pane('browser')
             }}
           />
+          {modal === 'teams' && (
+            <Teams
+              Approval={Approval}
+              key={cwd}
+              path={cwd}
+              auth={auth}
+              zh={language === 'zh'}
+            />
+          )}
           {modal === 'vaultPicker' && (
             <VaultPicker
               path={cwd}

@@ -31,7 +31,9 @@ import {
   Layers,
 } from 'lucide-react'
 import { api, Icon, name } from './panels'
+import { UsersRound } from 'lucide-react'
 export const links = {
+  teams: [UsersRound, translateUI('智能体团队')],
   storage: [Files, translateUI('文件管理器')],
   ssh: [Terminal, 'SSH'],
   vault: [KeyRound, translateUI('密钥仓库')],

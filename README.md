@@ -11,13 +11,13 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.2.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.3.0/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.2.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.3.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -27,6 +27,17 @@ bash install.sh
 3. Open a trusted project folder under your home directory. Select an assistant, model and permission level before sending your first request.
 
 The installer checks prerequisites, installs a checksum-verified private Node.js 24 runtime under `~/.local/share/lz12/node`, builds from the lockfile, installs missing CLIs and downloads Playwright Chromium. It may request sudo for missing system packages. It never signs into your accounts. On a server it uses Xvfb when available, otherwise Chromium can run headless.
+
+### Agent teams
+
+Open **Agent teams** in the sidebar. Pick a template or assign a lead and one to six workers. Choose Codex, Claude Code or Antigravity independently for each role. Sign in to every selected CLI first. The lead splits the goal into assignments, LZ12 dispatches them in parallel, and the lead reviews the reports. Each run has one delegation level. Only one team runs per project at a time.
+
+![Team setup with three providers and sample roles](docs/images/teams.png)
+
+- The goal goes to all selected providers. The lead receives worker reports, up to 6,000 characters per worker. Avoid secrets. LZ12 does not attach ordinary chat history, vault grants or connector sessions. Local CLI settings and permissions still apply.
+- At a Git root with a commit, each worker gets a detached worktree based on HEAD. Uncommitted edits stay behind. Inspect the patch and apply it manually. Conflicts or a changed base require manual integration. Worktrees remain on disk for inspection. Other folders use shared read/plan mode. Worktrees and planning prompts offer no OS security boundary.
+- Pause suspends the local CLI process group. Remote requests may continue. Codex can accept live steering. Other instructions queue for the next turn. Token indicators show the latest usage reported by each CLI, not billable totals. A dash means unavailable.
+- Team history and worktrees live under `~/.local/state/lz12/teams` grouped by project path. Treat these local files as private. Saved role templates stay in this browser. Restarting LZ12 interrupts active runs.
 
 ### Google Antigravity
 

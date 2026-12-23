@@ -167,9 +167,13 @@ async function auth() {
   ])
   return { codex, claude, ...googleAgent, models: models(), home }
 }
+import { createTeams } from './teams.mjs'
+const teams = createTeams({ dir, launch, auth })
 async function api(action, b) {
   const c = state.chats.find((x) => x.id === b.id)
   switch (action) {
+    case 'teams':
+      return teams.api(project(b.path), b)
     case 'connectors':
       return hub.manage(project(b.path), b)
     case 'storage':
@@ -1261,6 +1265,7 @@ server.listen(port, host, () => {
     })
 })
 process.on('SIGTERM', () => {
+  teams.shutdown()
   for (const j of jobs.values()) j.stop()
   save()
   process.exit(0)

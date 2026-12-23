@@ -217,6 +217,12 @@ export function acpClient({
     )
       return
     const u = p.update || {}
+    if (
+      opts.team &&
+      u.sessionUpdate === 'usage_update' &&
+      Number.isFinite(u.used)
+    )
+      chat.usage = u.used
     if (u.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text')
       emit('agy-' + block, 'assistant', u.content.text, true)
     if (
