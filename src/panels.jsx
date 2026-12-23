@@ -282,7 +282,13 @@ export function Shell({ path, login, refresh, mode, visible = true }) {
     ws.onopen = () => {
       resize()
       term.focus()
-      if (login) send({ data: 'claude auth login\r' })
+      if (login)
+        send({
+          data:
+            login === 'agy'
+              ? 'agy login --no-browser\r'
+              : 'claude auth login\r',
+        })
     }
     let output = ''
     ws.onmessage = (e) => {
@@ -292,7 +298,7 @@ export function Shell({ path, login, refresh, mode, visible = true }) {
         const v = output
           .replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
           .match(
-            /https:\/\/(?:claude\.ai|platform\.claude\.com|console\.anthropic\.com)\/[^\s\x1b]+/,
+            /https:\/\/(?:accounts\.google\.com|antigravity\.google|claude\.ai|platform\.claude\.com|console\.anthropic\.com)\/[^\s\x1b]+/,
           )
         if (v) url(v[0])
       }

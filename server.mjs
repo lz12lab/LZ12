@@ -152,8 +152,10 @@ function models() {
     return []
   }
 }
+import { antigravityStatus, antigravityUsage } from './antigravity.mjs'
 async function auth() {
-  const [codex, claude] = await Promise.all([
+  const [googleAgent, codex, claude] = await Promise.all([
+    antigravityStatus(exec),
     exec('codex', ['login', 'status']).then(
       () => true,
       () => false,
@@ -163,7 +165,7 @@ async function auth() {
       () => false,
     ),
   ])
-  return { codex, claude, models: models(), home }
+  return { codex, claude, ...googleAgent, models: models(), home }
 }
 async function api(action, b) {
   const c = state.chats.find((x) => x.id === b.id)
@@ -322,7 +324,7 @@ async function api(action, b) {
         if (!t.paused) t.next = Date.now() + t.every
       } else {
         check(
-          ['codex', 'claude'].includes(b.agent) &&
+          ['codex', 'claude', 'agy'].includes(b.agent) &&
             b.text.trim() &&
             b.text.length < 30000 &&
             [1, 6, 24, 168].includes(b.hours) &&
@@ -418,6 +420,8 @@ async function api(action, b) {
       if (action === 'revokeVault') await revokeVault(ctx)
       return vaultChoices(ctx)
     }
+    case 'agyUsage':
+      return antigravityUsage(exec)
     case 'auth':
       return auth()
     case 'folders': {
@@ -535,7 +539,7 @@ async function api(action, b) {
       const previous = c?.agent
       const switching = !!c && agent !== previous
       check(
-        ['codex', 'claude'].includes(agent) && !c?.busy,
+        ['codex', 'claude', 'agy'].includes(agent) && !c?.busy,
         translateUI('会话正在运行'),
       )
       check(
@@ -552,10 +556,21 @@ async function api(action, b) {
             'none',
           ].includes(b.effort),
       )
+      const googleAgent =
+        agent === 'agy' ? await antigravityStatus(exec, true) : null
+      if (googleAgent && /^\/usage$/i.test(b.text?.trim()))
+        throw Error('Refresh LZ12 to run /usage locally.')
+      if (googleAgent)
+        check(googleAgent.agy, 'Antigravity · agy login --no-browser')
       check(
-        (agent === 'codex'
-          ? models().map((m) => m.id)
-          : ['default', 'sonnet', 'opus', 'haiku']
+        (googleAgent
+          ? [
+              ...googleAgent.agyModels.map((m) => m.id),
+              ...(c?.agent === 'agy' ? [c.model] : []),
+            ]
+          : agent === 'codex'
+            ? models().map((m) => m.id)
+            : ['default', 'sonnet', 'opus', 'haiku']
         ).includes(b.model),
         translateUI('请选择可用模型'),
       )
@@ -828,8 +843,16 @@ const server = http.createServer(async (req, res) => {
         '.gif': 'gif',
         '.webp': 'webp',
         '.avif': 'avif',
+        '.svg': 'svg+xml',
       }[path.extname(f).toLowerCase()]
       check(mime && fs.statSync(f).isFile())
+      if (mime === 'svg+xml') {
+        res.setHeader(
+          'Content-Security-Policy',
+          "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'",
+        )
+        res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+      }
       res.writeHead(200, { 'Content-Type': 'image/' + mime })
       fs.createReadStream(f)
         .on('error', () => res.destroy())

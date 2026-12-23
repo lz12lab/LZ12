@@ -92,13 +92,14 @@ import {
   Pin as Tack,
   Play,
 } from 'lucide-react'
-const agents = { codex: 'Codex', claude: 'Claude Code' },
+const agents = { codex: 'Codex', claude: 'Claude Code', agy: 'Antigravity' },
   modes = {
     default: translateUI('默认权限'),
     read: translateUI('只读模式'),
     full: translateUI('完全访问'),
   },
   levels = {
+    none: translateUI('自动选择'),
     low: translateUI('低'),
     medium: translateUI('中'),
     high: translateUI('高'),
@@ -278,7 +279,39 @@ function plain(node) {
       ? node.map(plain).join('')
       : plain(node?.props?.children || '')
 }
-function Photo({ src, alt, cwd }) {
+function localPicture(src, cwd) {
+  if (!src || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) return null
+  let file = src.split(/[?#]/, 1)[0]
+  try {
+    file = decodeURIComponent(file)
+  } catch {
+    return null
+  }
+  if (!/\.(?:svg|png|jpe?g|gif|webp|avif)$/i.test(file)) return null
+  return file.startsWith('/') ? file : cwd + '/' + file
+}
+function PictureLink({ href, children, cwd, title }) {
+  const path = localPicture(href, cwd)
+  if (!path)
+    return (
+      <a href={href} title={title} target="_blank" rel="noreferrer">
+        {children}
+      </a>
+    )
+  return (
+    <>
+      <Photo key={path} src={path} alt={plain(children)} cwd={cwd} linked />
+      <a
+        href={'/download?path=' + encodeURIComponent(path)}
+        download
+        title={title}
+      >
+        {children}
+      </a>
+    </>
+  )
+}
+function Photo({ src, alt, cwd, linked }) {
   const [full, expand] = use(false),
     [fail, failed] = use(false)
   useEffect(() => {
@@ -294,6 +327,7 @@ function Photo({ src, alt, cwd }) {
     ? src
     : '/image?path=' +
       encodeURIComponent(src.startsWith('/') ? src : cwd + '/' + src)
+  if (fail && linked) return null
   return fail ? (
     <a href={url} target="_blank" rel="noreferrer">
       {alt || translateUI('图片未能加载')}
@@ -411,8 +445,15 @@ const Reply = React.memo(function Reply({ text, cwd }) {
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[highlight]}
         components={{
-          a: (props) => <a {...props} target="_blank" rel="noreferrer" />,
-          img: ({ src, alt }) => <Photo src={src} alt={alt} cwd={cwd} />,
+          a: (props) => <PictureLink {...props} cwd={cwd} />,
+          img: ({ src, alt }) => (
+            <Photo
+              key={src}
+              src={localPicture(src, cwd) || src}
+              alt={alt}
+              cwd={cwd}
+            />
+          ),
           pre: ({ children }) => (
             <div className="code">
               <div>
@@ -659,11 +700,13 @@ function App() {
   const models =
     active === 'codex'
       ? auth.models
-      : ['default', 'sonnet', 'opus', 'haiku'].map((id, i) => ({
-          id,
-          label: [translateUI('自动选择'), 'Sonnet', 'Opus', 'Haiku'][i],
-          levels: ['low', 'medium', 'high', 'xhigh', 'max'],
-        }))
+      : active === 'agy'
+        ? auth.agyModels || []
+        : ['default', 'sonnet', 'opus', 'haiku'].map((id, i) => ({
+            id,
+            label: [translateUI('自动选择'), 'Sonnet', 'Opus', 'Haiku'][i],
+            levels: ['low', 'medium', 'high', 'xhigh', 'max'],
+          }))
   const pref = prefs[active] || {},
     model = models.find((m) => m.id === pref.model) || models[0],
     effort = model?.levels.includes(pref.effort)
@@ -695,6 +738,9 @@ function App() {
       flash(e.message)
     }
   }
+  useEffect(() => {
+    if (active === 'agy' && !busy) refresh()
+  }, [active, busy])
   function refresh() {
     post('auth').then((v) => {
       if (v) setAuth(v)
@@ -877,23 +923,32 @@ function App() {
     [extra, setExtra] = use(''),
     [cursor, move] = use(0)
   const reviews =
-    active === 'codex'
+    active === 'agy'
       ? {
-          user: [translateUI('手动审查'), translateUI('需要批准时询问我')],
-          auto: [translateUI('自动审查'), translateUI('由 Codex 判断操作风险')],
-          strict: [
-            translateUI('严格审查'),
-            translateUI('不受信任的命令都要确认'),
-          ],
+          user: [translateUI('手动审查'), 'Antigravity · Default'],
+          edits: [translateUI('接受编辑'), 'Antigravity · Accept edits'],
+          auto: [translateUI('自动审查'), 'Antigravity · Auto'],
         }
-      : {
-          user: [translateUI('手动审查'), translateUI('需要批准时询问我')],
-          auto: [
-            translateUI('自动审查'),
-            translateUI('由 Claude Code 自动评估'),
-          ],
-          edits: [translateUI('接受编辑'), translateUI('自动允许文件编辑')],
-        }
+      : active === 'codex'
+        ? {
+            user: [translateUI('手动审查'), translateUI('需要批准时询问我')],
+            auto: [
+              translateUI('自动审查'),
+              translateUI('由 Codex 判断操作风险'),
+            ],
+            strict: [
+              translateUI('严格审查'),
+              translateUI('不受信任的命令都要确认'),
+            ],
+          }
+        : {
+            user: [translateUI('手动审查'), translateUI('需要批准时询问我')],
+            auto: [
+              translateUI('自动审查'),
+              translateUI('由 Claude Code 自动评估'),
+            ],
+            edits: [translateUI('接受编辑'), translateUI('自动允许文件编辑')],
+          }
   const reviewerKey = reviews[reviewer] ? reviewer : 'user'
   const depths = [
     translateUI('仅严重问题'),
@@ -906,6 +961,20 @@ function App() {
     translateUI('当前分支相对默认分支的更改'),
   ]
   const token = text.match(/(?:^|\s)([@$][^\s]*|\/[^\s/]*)$/)?.[1]
+  const [quota, setQuota] = use(null)
+  const quotaRequest = useRef(0)
+  async function showQuota(clear = false) {
+    if (clear) type('')
+    const id = ++quotaRequest.current
+    setQuota(null)
+    show('agyUsage')
+    const res = await api('agyUsage').catch(() => ({ error: 'unavailable' }))
+    if (id === quotaRequest.current) setQuota(res)
+  }
+  const quotaCommand =
+    active === 'agy' &&
+    /^\/u?s?a?g?e?$/i.test(text.trim()) &&
+    '/usage'.startsWith(text.trim().toLowerCase())
   const slash = token?.startsWith('/') && active === 'codex'
   const at = token?.startsWith('@')
   useEffect(() => {
@@ -967,19 +1036,21 @@ function App() {
           .slice(0, 10)
           .map((f) => ({ name: f, description: translateUI('项目文件') })),
       ]
-    : slash
-      ? [
-          { name: 'plan', description: translateUI('切换计划模式') },
-          { name: 'git', description: translateUI('工作树与分支') },
-          { name: 'browser', description: translateUI('打开浏览器') },
-          { name: 'tasks', description: translateUI('定时任务') },
-          { name: 'terminal', description: translateUI('打开终端') },
-          { name: 'plugins', description: translateUI('插件') },
-          { name: 'review', description: translateUI('审查代码更改') },
-          { name: 'skills', description: translateUI('浏览技能') },
-          { name: 'new', description: translateUI('新对话') },
-        ].filter((v) => v.name.startsWith(token.slice(1)))
-      : matching
+    : quotaCommand
+      ? [{ name: 'usage', description: translateUI('查看 Antigravity 额度') }]
+      : slash
+        ? [
+            { name: 'plan', description: translateUI('切换计划模式') },
+            { name: 'git', description: translateUI('工作树与分支') },
+            { name: 'browser', description: translateUI('打开浏览器') },
+            { name: 'tasks', description: translateUI('定时任务') },
+            { name: 'terminal', description: translateUI('打开终端') },
+            { name: 'plugins', description: translateUI('插件') },
+            { name: 'review', description: translateUI('审查代码更改') },
+            { name: 'skills', description: translateUI('浏览技能') },
+            { name: 'new', description: translateUI('新对话') },
+          ].filter((v) => v.name.startsWith(token.slice(1)))
+        : matching
   const visible = token && !modal && menu !== 'dismiss' && suggestions.length
   useEffect(() => {
     let ignore = false
@@ -1011,6 +1082,7 @@ function App() {
       type(prefix + '@' + v.name + ' ')
       return
     }
+    if (quotaCommand && fromMenu && v.name === 'usage') return showQuota(true)
     if (slash && fromMenu) {
       if (v.name === 'new') go(null)
       else execute(v.name)
@@ -1042,7 +1114,7 @@ function App() {
   function pane(x, loginMode = false) {
     if (x) {
       mount([...new Set([...panes, x])])
-      if (x === 'terminal' && loginMode) sign(true)
+      if (x === 'terminal') sign(loginMode)
       if (narrow()) sidebar(false)
     }
     toggle(x)
@@ -1128,6 +1200,8 @@ function App() {
     attach(f)
   }
   async function send(content = text, review = false, steer = false) {
+    if (active === 'agy' && /^\/usage$/i.test(content.trim()))
+      return showQuota(true)
     if (
       pending &&
       (pending.from !== chat.agent ||
@@ -1322,7 +1396,7 @@ function App() {
       ) : (
         <ShieldCheck />
       )}
-      {active === 'claude' && mode === 'read'
+      {active !== 'codex' && mode === 'read'
         ? translateUI('计划模式')
         : modes[mode]}
       <ChevronDown />
@@ -1330,9 +1404,7 @@ function App() {
     Object.keys(modes).map((k) =>
       option(
         k,
-        k === 'read' && active === 'claude'
-          ? translateUI('计划模式')
-          : modes[k],
+        k === 'read' && active !== 'codex' ? translateUI('计划模式') : modes[k],
         mode === k,
         () => permission(k),
       ),
@@ -2006,24 +2078,25 @@ function App() {
                       )}
                     </>,
                   )}
-                  {picker(
-                    'effort',
-                    <>
-                      <span>{levels[effort] || effort}</span>
-                      <ChevronDown />
-                    </>,
-                    <>
-                      <small>{translateUI('推理强度')}</small>
-                      {model?.levels.map((v) =>
-                        option(v, levels[v] || v, v === effort, () =>
-                          settings({
-                            ...prefs,
-                            [active]: { model: model.id, effort: v },
-                          }),
-                        ),
-                      )}
-                    </>,
-                  )}
+                  {(active !== 'agy' || model?.levels.length > 1) &&
+                    picker(
+                      'effort',
+                      <>
+                        <span>{levels[effort] || effort}</span>
+                        <ChevronDown />
+                      </>,
+                      <>
+                        <small>{translateUI('推理强度')}</small>
+                        {model?.levels.map((v) =>
+                          option(v, levels[v] || v, v === effort, () =>
+                            settings({
+                              ...prefs,
+                              [active]: { model: model.id, effort: v },
+                            }),
+                          ),
+                        )}
+                      </>,
+                    )}
                   {chat?.busy && text.trim() && (
                     <>
                       <button onClick={() => send()}>
@@ -2700,6 +2773,57 @@ function App() {
               </div>
             </>
           )}
+          {modal === 'agyUsage' && (
+            <>
+              <div className="inline">
+                <h3>{translateUI('Antigravity 额度')}</h3>
+                <button
+                  className="end"
+                  disabled={!quota}
+                  onClick={() => showQuota()}
+                >
+                  <RefreshCw />
+                  {translateUI('刷新')}
+                </button>
+              </div>
+              {!quota ? (
+                <p>{translateUI('正在查询额度…')}</p>
+              ) : quota.error ? (
+                <p>
+                  {quota.error === 'login'
+                    ? translateUI('请先登录 Antigravity')
+                    : quota.error === 'missing'
+                      ? 'agy · ' + translateUI('未安装')
+                      : translateUI('无法获取额度，请稍后重试')}
+                </p>
+              ) : (
+                quota.rows.map((r, i) => (
+                  <section key={i} style={{ marginTop: 18 }}>
+                    <div className="inline">
+                      <strong>{r.group}</strong>
+                      <span className="end">
+                        {r.window === 'weekly'
+                          ? translateUI('本周剩余')
+                          : r.name}{' '}
+                        {r.percent}%
+                      </span>
+                    </div>
+                    <progress
+                      style={{ width: '100%', height: 12, margin: '10px 0' }}
+                      max={100}
+                      value={r.percent}
+                    />
+                    {r.reset && (
+                      <p>
+                        {translateUI('重置时间')} ·{' '}
+                        {new Date(r.reset).toLocaleString()}
+                      </p>
+                    )}
+                  </section>
+                ))
+              )}
+            </>
+          )}
           {modal === 'account' && (
             <>
               <h3>{translateUI('设置')}</h3>
@@ -2752,14 +2876,23 @@ function App() {
                 <div className="auth" key={k}>
                   {v}
                   <small className="end">
-                    {auth[k] ? translateUI('已连接') : translateUI('未登录')}
+                    {k === 'agy' && auth.agyInstalled === false
+                      ? 'agy · ' + translateUI('未安装')
+                      : auth[k]
+                        ? translateUI('已连接')
+                        : translateUI('未登录')}
                   </small>
+                  {k === 'agy' && auth[k] && (
+                    <button onClick={() => showQuota()}>/usage</button>
+                  )}
                   {!auth[k] && (
                     <button
                       className="primary"
-                      onClick={() => pane('terminal', k === 'claude')}
+                      onClick={() =>
+                        pane('terminal', k === 'agy' ? 'agy' : k === 'claude')
+                      }
                     >
-                      {k === 'claude'
+                      {k !== 'codex'
                         ? translateUI('登录')
                         : translateUI('打开终端')}
                     </button>

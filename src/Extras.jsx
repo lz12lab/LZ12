@@ -318,9 +318,11 @@ export function Extras({
         <h3>{translateUI('定时任务')}</h3>
         <p>
           {name(cwd)} ·{' '}
-          {active === 'codex'
-            ? translateUI('Codex 只读')
-            : translateUI('Claude 计划模式')}{' '}
+          {active === 'agy'
+            ? 'Antigravity · Plan'
+            : active === 'codex'
+              ? translateUI('Codex 只读')
+              : translateUI('Claude 计划模式')}{' '}
           {translateUI('· 按浏览器本地时间设置')}
         </p>
         <form

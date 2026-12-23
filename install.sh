@@ -2,7 +2,7 @@
 # LZ12 user installer. Run as the account that will own the workspace.
 set -Eeuo pipefail
 umask 077
-version=v1.1.1
+version=v1.2.0
 root="$HOME/.local/share/lz12"
 base="$HOME/.local/bin"
 port=${LZ12_PORT:-3002}
@@ -74,6 +74,24 @@ if [[ ${LZ12_INSTALL_CLI:-1} == 1 ]]; then
   fi
 fi
 export PATH="$root/cli/bin:$PATH"
+if [[ ${LZ12_INSTALL_AGY:-${LZ12_INSTALL_CLI:-1}} == 1 ]]; then
+  if ! standalone_cli agy; then
+    case $(uname -m) in
+      x86_64) agy_path=linux-x64/cli_linux_x64.tar.gz
+        agy_sum=f54007ef7aaafea36535459780c4450f86bf37c402503a87d880363645400eab63fda19fcf2deb55e451bbf901968ece1590e648a91e43be3ac072314ce1104f ;;
+      aarch64|arm64) agy_path=linux-arm/cli_linux_arm64.tar.gz
+        agy_sum=2dfabab22d081f94d9b6abfddd2a06dc2afacbd64fc13889d128f644c1cdc1742db510351c38925a12d1f5da2c7c9bab5ce88f938df62517d8205e4e25b741a6 ;;
+      *) fail 'Unsupported Antigravity CPU. Set LZ12_INSTALL_AGY=0 to skip.' ;;
+    esac
+    fetch "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.3-6436761342181376/$agy_path" "$stage/agy.tar.gz"
+    echo "$agy_sum  $stage/agy.tar.gz" | sha512sum -c -
+    tar xzf "$stage/agy.tar.gz" -C "$stage" antigravity
+    install -Dm755 "$stage/antigravity" "$root/cli/bin/agy"
+    hash -r
+  fi
+  agy --version
+  agy acp --help >/dev/null 2>&1 || fail 'Update Antigravity CLI to a version with ACP support.'
+fi
 if [[ ${LZ12_INSTALL_BROWSER:-1} == 1 ]]; then
   ./node_modules/.bin/playwright install chromium
   if ! node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch(); await b.close()'; then
@@ -87,7 +105,7 @@ for tool in codex claude; do
 done
 # Capture only executable locations. Never persist the installing shell's environment.
 paths="$root/node/bin:$root/cli/bin:$base"
-for tool in codex claude; do
+for tool in codex claude agy; do
  if standalone_cli "$tool"; then paths="$paths:$(dirname "$(command -v "$tool")")"; fi
 done
 {

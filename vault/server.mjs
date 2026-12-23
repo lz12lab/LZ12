@@ -328,7 +328,7 @@ const broker = http.createServer(async (req, res) => {
     check(
       typeof ctx?.project === 'string' &&
         ctx.project.startsWith('/') &&
-        ['codex', 'claude'].includes(ctx.agent) &&
+        ['codex', 'claude', 'agy'].includes(ctx.agent) &&
         typeof ctx.chat === 'string',
     )
     const visible = items.filter((x) => x.projects.includes(ctx.project))

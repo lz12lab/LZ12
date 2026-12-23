@@ -2,7 +2,7 @@
 
 [English](README.md) · [Linux 安装脚本](install.sh) · [MIT](LICENSE) · [发布版本](https://github.com/lz12lab/LZ12/releases)
 
-LZ12 是一款自托管的 Web 工作台，把 Codex CLI 和 Claude Code 放在同一个界面里。你可以在同一个项目、同一条聊天中切换助手，预览和编辑即将交接的内容。 内置密钥仓库支持按项目、会话和操作授权，并记录调用结果。
+LZ12 是一款自托管的 Web 工作台，把 Codex CLI、Claude Code 和 Google Antigravity 放在同一个界面里。你可以在同一个项目、同一条聊天中切换助手，预览和编辑即将交接的内容。 内置密钥仓库支持按项目、会话和操作授权，并记录调用结果。
 
 首次启动显示英文。点击 **Settings → Language → 简体中文** 即可切换，浏览器会保存选择。切换时页面会刷新，请先保存草稿。
 
@@ -11,13 +11,13 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI 和 Claude Code 放在�
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.2.0/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.1/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.2.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -25,8 +25,18 @@ bash install.sh
 脚本会检查基础依赖，将校验过的 Node.js 24 独立安装在 `~/.local/share/lz12/node`，按需安装缺少的 CLI 和 Playwright Chromium，构建应用，并在用户级 systemd 可用时启动服务。缺少系统软件包时可能需要 sudo。没有 systemd 时，运行 `~/.local/bin/lz12` 启动。
 
 1. 在安装机器打开 [http://127.0.0.1:3002](http://127.0.0.1:3002)。
-2. 打开终端，按需运行 `codex login` 或 `claude auth login`。远程主机上的 Codex 可尝试 `codex login --device-auth`。完成后在设置里刷新账号状态。如果 Codex 模型列表为空，在终端运行一次 `codex` 后刷新。
+2. 打开终端，按需运行 `codex login`、`claude auth login` 或 `agy login --no-browser`。远程主机上的 Codex 可尝试 `codex login --device-auth`。完成后在设置里刷新账号状态。如果 Codex 模型列表为空，在终端运行一次 `codex` 后刷新。
 3. 打开个人目录下的可信文件夹，选择助手、模型和权限等级，开始对话。
+
+### Google Antigravity
+
+切换至 Antigravity 后，在输入框输入 `/usage` 或在账号设置中点击该命令，即可查询剩余额度与重置时间。查询直接调用 CLI，不会发送为聊天消息。
+
+[![在同一聊天中切换助手](docs/images/assistants.png)](docs/images/assistants.png)
+
+在**设置 → Antigravity → 登录**中打开授权终端，或手动执行 `agy login --no-browser`。完成 Google 授权后，验证码只粘贴到该终端。刷新登录状态，在输入框选择 **Antigravity** 新建对话或交接。LZ12 通过官方 CLI 的 ACP 接口处理流式消息、续接、模型设置、审批和会话级 MCP 工具。模型与思考等级取决于账号。Antigravity 自身的权限规则仍然生效，计划模式不提供系统级沙箱。
+
+安装脚本会在缺少 agy 时下载适用于 Linux x64 或 ARM64 的 Antigravity CLI 1.6.3 并验证 SHA-512。可设置 `LZ12_INSTALL_AGY=0` 跳过。参见 [Google ACP 文档](https://antigravity.google/docs/ide/extensions/acp/)。
 
 ### 远程使用
 
@@ -95,7 +105,7 @@ ssh -N -L 3002:127.0.0.1:3002 -L 3003:127.0.0.1:3003 user@server
 | 位置 | 内容 |
 | --- | --- |
 | `~/Documents/LZ12` | 默认工作目录 |
-| `<项目>/MEMORY.md` | 两个助手共享的项目记忆 |
+| `<项目>/MEMORY.md` | 三个助手共享的项目记忆 |
 | `<项目>/LZ12/` | 对话、会话数据、附件、截图和项目配置 |
 | `~/.local/state/lz12/` | 项目索引、回收站、加密凭据和本地密钥 |
 | `~/.local/share/lz12/` | 安装程序管理的应用和运行环境 |

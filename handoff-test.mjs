@@ -28,6 +28,70 @@ function mock() {
         process.env.HOME + '/log',
         JSON.stringify(x) + '\n',
       )
+  if (process.argv[1].endsWith('/agy')) {
+    if (process.argv[2] === 'usage')
+      return send({
+        command: {
+          data: {
+            groups: [
+              {
+                name: 'Demo',
+                buckets: [
+                  {
+                    name: 'Week',
+                    window: 'weekly',
+                    remaining_fraction: 0.71,
+                    reset_time: '2030-01-01T00:00:00Z',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      })
+    if (process.argv[2] === 'login') return
+    if (process.argv[2] === 'models') return console.log('gemini-demo')
+    const sessionId = 'agy-session'
+    require('readline')
+      .createInterface({ input: process.stdin })
+      .on('line', (line) => {
+        const { id, method, params } = JSON.parse(line)
+        const reply = (result) => send({ jsonrpc: '2.0', id, result })
+        if (method === 'initialize') return reply({ protocolVersion: 1 })
+        if (method === 'session/new' || method === 'session/resume') {
+          log([method, params.sessionId, params.mcpServers.map((s) => s.name)])
+          return reply({
+            sessionId,
+            modes: { currentModeId: 'default' },
+            configOptions: [
+              {
+                id: 'model',
+                currentValue: 'gemini-demo',
+                options: [{ name: 'Gemini Demo', value: 'gemini-demo' }],
+              },
+            ],
+          })
+        }
+        if (method === 'session/prompt') {
+          log(['agy-prompt', params.prompt[0].text.includes('allowed-context')])
+          for (const text of ['AGY_', 'DONE'])
+            send({
+              jsonrpc: '2.0',
+              method: 'session/update',
+              params: {
+                sessionId,
+                update: {
+                  sessionUpdate: 'agent_message_chunk',
+                  content: { type: 'text', text },
+                },
+              },
+            })
+          return reply({ stopReason: 'end_turn' })
+        }
+        reply({})
+      })
+    return
+  }
   function testBridge(claude, write = false) {
     const args = claude
       ? JSON.parse(process.argv[process.argv.indexOf('--mcp-config') + 1])
@@ -128,7 +192,7 @@ function mock() {
       }
     })
 }
-for (const tool of ['codex', 'claude'])
+for (const tool of ['codex', 'claude', 'agy'])
   fs.writeFileSync(
     home + '/' + tool,
     '#!/usr/bin/env node\n(' + mock.toString() + ')()',
@@ -254,6 +318,35 @@ try {
     1,
   )
   console.log('PASS handoff, preview, resume, single project session')
+  await change('Codex', 'Antigravity', 'CODEX_DONE')
+  await txt('AGY_DONE').waitFor()
+  const calls = []
+  p.on('request', (r) => calls.push(new URL(r.url()).pathname))
+  for (const submit of [
+    () => input.press('Enter'),
+    () => btn('发送').click(),
+  ]) {
+    await input.fill('/usage')
+    await submit()
+    await p.locator('progress[value="71"]').waitFor()
+    await p.keyboard.press('Escape')
+  }
+  assert.equal(calls.filter((x) => x === '/api/agyUsage').length, 2)
+  assert(!calls.includes('/api/send'))
+  console.log('PASS /usage without sending a chat message')
+  await input.fill('continue agy')
+  await btn('发送').click()
+  await p.getByText('AGY_DONE', { exact: true }).nth(1).waitFor()
+  const agyLog = fs.readFileSync(home + '/log', 'utf8')
+  assert(agyLog.includes('"session/resume","agy-session"'))
+  assert(agyLog.includes('"agy-prompt",true'))
+  assert(agyLog.includes('_browser"'))
+  await change('Antigravity', 'Claude Code', 'AGY_DONE')
+  await p.getByText('CLAUDE_DONE', { exact: true }).nth(1).waitFor()
+  await change('Claude Code', 'Codex', 'CLAUDE_DONE')
+  await p.getByText('CODEX_DONE', { exact: true }).nth(2).waitFor()
+  console.log('PASS Antigravity streaming, resume and three-way handoff')
+
   const base = home + '/Documents/LZ12/LZ12/',
     sessions = base + '.sessions/',
     md = base + 'Chats/'

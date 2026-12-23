@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Linux installer](install.sh) · [MIT](LICENSE) · [Releases](https://github.com/lz12lab/LZ12/releases)
 
-LZ12 is a self-hosted web workspace for **Codex CLI and Claude Code**. Start a task in one assistant, review what will be shared, and let the other continue in the same folder and chat. The built-in vault lets you grant one credential action to a project chat and review its use in an audit log.
+LZ12 is a self-hosted web workspace for **Codex CLI, Claude Code and Google Antigravity**. Start a task in one assistant, review what will be shared, and let another continue in the same folder and chat. The built-in vault lets you grant one credential action to a project chat and review its use in an audit log.
 
 English is the default. Choose **Settings → Language → 简体中文** for Chinese. The preference stays in this browser.
 
@@ -11,22 +11,32 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.2.0/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.1/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.2.0/install.sh
 less install.sh
 bash install.sh
 ```
 
 1. Open **[http://127.0.0.1:3002](http://127.0.0.1:3002)**. If user systemd is unavailable, run `~/.local/bin/lz12` in a terminal first.
-2. Sign into the CLI you want to use. In the LZ12 terminal run `codex login` or `claude auth login`. For a remote Codex host, use `codex login --device-auth` if available. Check **Settings → Assistant accounts** after sign-in. If the Codex model list is empty, run `codex` once in the terminal, then refresh.
+2. Sign into the CLI you want to use. In the LZ12 terminal run `codex login`, `claude auth login` or `agy login --no-browser`. For a remote Codex host, use `codex login --device-auth` if available. Check **Settings → Assistant accounts** after sign-in. If the Codex model list is empty, run `codex` once in the terminal, then refresh.
 3. Open a trusted project folder under your home directory. Select an assistant, model and permission level before sending your first request.
 
 The installer checks prerequisites, installs a checksum-verified private Node.js 24 runtime under `~/.local/share/lz12/node`, builds from the lockfile, installs missing CLIs and downloads Playwright Chromium. It may request sudo for missing system packages. It never signs into your accounts. On a server it uses Xvfb when available, otherwise Chromium can run headless.
+
+### Google Antigravity
+
+With Antigravity selected, type `/usage` or choose it in account settings to check remaining quota and reset times. LZ12 queries the CLI directly without sending a chat message.
+
+[![Switch assistants in the same chat](docs/images/assistants.png)](docs/images/assistants.png)
+
+Choose **Settings → Antigravity → Sign in** or run `agy login --no-browser` in the terminal. Complete Google authorization and paste the code only into that terminal. Refresh account status. Choose **Antigravity** in the composer to start or hand off a chat. LZ12 uses the official CLI's ACP server for streamed messages, session resume, model settings, permission requests and session-scoped MCP tools. Available models and thinking levels depend on the account. Antigravity's own permission rules apply. Plan mode is not an OS sandbox.
+
+The installer downloads Antigravity CLI 1.6.3 for Linux x64 or ARM64 if missing and verifies SHA-512. Set `LZ12_INSTALL_AGY=0` to skip this download. See [Google's ACP guide](https://antigravity.google/docs/ide/extensions/acp/).
 
 ### Remote access
 
@@ -123,7 +133,7 @@ Set these variables when running the downloaded installer with Bash.
 | --- | --- | --- |
 | `LZ12_PORT` | `3002` | Pick a free loopback port |
 | `LZ12_SERVICE` | `1` | Set to `0` for foreground launch only |
-| `LZ12_INSTALL_CLI` | `1` | Set to `0` to manage both CLIs yourself |
+| `LZ12_INSTALL_CLI` | `1` | Set to `0` to manage all three CLIs yourself |
 | `LZ12_INSTALL_BROWSER` | `1` | Set to `0` to skip Chromium |
 | `LZ12_SOURCE_DIR` | Release tag | Install from a trusted local checkout |
 

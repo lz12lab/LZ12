@@ -99,7 +99,7 @@ export default function Connectors({ cwd, items, setItems, username }) {
       <p>
         {translateUI('当前项目 ·')}
         {name(cwd)}
-        {translateUI('共用于 Codex 和 Claude Code')}
+        {translateUI('共用于 Codex、Claude Code 和 Antigravity')}
       </p>
       {notice && <p role="status">{notice}</p>}
       {!kind ? (

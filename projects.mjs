@@ -5,7 +5,7 @@ import { randomUUID, createHash } from 'node:crypto'
 import os from 'node:os'
 const hash = (text) => createHash('sha256').update(text).digest('hex')
 const memory = translateUI(
-  '# 项目记忆\n\n本文件由本项目的 Codex 和 Claude Code 共享。保留长期有效的偏好、决策和待办，避免记录密码和令牌。\n\n## 偏好与约定\n\n## 项目决策\n\n## 待办\n\n项目对话见 LZ12/Chats，相关文件见 LZ12/Attachments 和 LZ12/Screenshots。\n',
+  '# 项目记忆\n\n本文件由本项目的 Codex、Claude Code 和 Antigravity 共享。保留长期有效的偏好、决策和待办，避免记录密码和令牌。\n\n## 偏好与约定\n\n## 项目决策\n\n## 待办\n\n项目对话见 LZ12/Chats，相关文件见 LZ12/Attachments 和 LZ12/Screenshots。\n',
 )
 function regular(file) {
   let s
@@ -96,10 +96,25 @@ function transcript(c) {
     '# ' + c.title,
     '',
     c.messages.some((m) => m.type === 'transfer')
-      ? 'Codex / Claude Code'
-      : c.agent === 'claude'
-        ? 'Claude Code'
-        : 'Codex',
+      ? [
+          ...new Set(
+            c.messages
+              .flatMap((m) => [m.from, m.agent])
+              .filter(Boolean)
+              .map((x) =>
+                x === 'agy'
+                  ? 'Antigravity'
+                  : x === 'claude'
+                    ? 'Claude Code'
+                    : 'Codex',
+              ),
+          ),
+        ].join(' / ')
+      : c.agent === 'agy'
+        ? 'Antigravity'
+        : c.agent === 'claude'
+          ? 'Claude Code'
+          : 'Codex',
     '',
   ]
   for (const m of c.messages) {
@@ -107,7 +122,11 @@ function transcript(c) {
       lines.push(
         '---',
         translateUI('交接给 ') +
-          (m.agent === 'claude' ? 'Claude Code' : 'Codex') +
+          (m.agent === 'agy'
+            ? 'Antigravity'
+            : m.agent === 'claude'
+              ? 'Claude Code'
+              : 'Codex') +
           ' · ' +
           m.model,
         '',
@@ -216,7 +235,7 @@ export function projectStore(state, dir) {
         !c.id ||
         c.id + '.json' !== f ||
         !Array.isArray(c.messages) ||
-        !['codex', 'claude'].includes(c.agent)
+        !['codex', 'claude', 'agy'].includes(c.agent)
       )
         throw Error(translateUI('会话格式无效 ') + f)
       if (state.chats.some((v) => v.id === c.id && v.path === p)) continue
