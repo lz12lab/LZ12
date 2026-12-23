@@ -1,6 +1,6 @@
 {
   "name": "lz12",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Local-first web workspace for Codex CLI and Claude Code",
   "main": "server.mjs",
   "scripts": {

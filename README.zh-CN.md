@@ -11,18 +11,18 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI 和 Claude Code 放在�
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.1/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.1/install.sh
 less install.sh
 bash install.sh
 ```
 
-脚本会检查基础依赖，按需安装独立的 Node.js、缺少的 CLI 和 Playwright Chromium，构建应用，并在用户级 systemd 可用时启动服务。缺少系统软件包时可能需要 sudo。没有 systemd 时，运行 `~/.local/bin/lz12` 启动。
+脚本会检查基础依赖，将校验过的 Node.js 24 独立安装在 `~/.local/share/lz12/node`，按需安装缺少的 CLI 和 Playwright Chromium，构建应用，并在用户级 systemd 可用时启动服务。缺少系统软件包时可能需要 sudo。没有 systemd 时，运行 `~/.local/bin/lz12` 启动。
 
 1. 在安装机器打开 [http://127.0.0.1:3002](http://127.0.0.1:3002)。
 2. 打开终端，按需运行 `codex login` 或 `claude auth login`。远程主机上的 Codex 可尝试 `codex login --device-auth`。完成后在设置里刷新账号状态。如果 Codex 模型列表为空，在终端运行一次 `codex` 后刷新。
@@ -114,7 +114,7 @@ LZ12_PORT=3100 LZ12_INSTALL_CLI=0 bash install.sh
 
 `LZ12_SERVICE=0` 仅安装前台启动器，`LZ12_INSTALL_BROWSER=0` 跳过浏览器安装，`LZ12_SOURCE_DIR` 可指定可信源码目录。
 
-使用 `systemctl --user status lz12` 查看服务，使用 `journalctl --user -u lz12` 查看日志。注销后用户服务可能停止。要关闭服务及自启动，运行 `systemctl --user disable --now lz12`。升级前请备份项目和状态目录。
+使用 `systemctl --user status lz12` 查看服务，使用 `journalctl --user -u lz12` 查看日志。默认安装会在 systemd 主机上通过 `loginctl enable-linger` 启用未登录自启动，可能需要 sudo。该设置影响**此账号下所有已启用的用户服务**，注销后仍会运行。请确保开机时个人目录可用。运行 `loginctl show-user "$USER" -p Linger` 应显示 `Linger=yes`。全新安装时可用 `LZ12_SERVICE=0` 跳过此设置。要关闭服务及自启动，运行 `systemctl --user disable --now lz12`。升级前请备份项目和状态目录。
 
 开发与测试请参阅[英文说明](README.md#development)。LZ12 是独立项目，与 OpenAI、Anthropic、Google 和 GitHub 没有关联。
 

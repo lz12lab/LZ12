@@ -11,13 +11,13 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.1/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.1.1/install.sh
 less install.sh
 bash install.sh
 ```
@@ -26,7 +26,7 @@ bash install.sh
 2. Sign into the CLI you want to use. In the LZ12 terminal run `codex login` or `claude auth login`. For a remote Codex host, use `codex login --device-auth` if available. Check **Settings → Assistant accounts** after sign-in. If the Codex model list is empty, run `codex` once in the terminal, then refresh.
 3. Open a trusted project folder under your home directory. Select an assistant, model and permission level before sending your first request.
 
-The installer checks prerequisites, uses Node.js 24+ or installs a private Node.js runtime, builds from the lockfile, installs missing CLIs and downloads Playwright Chromium. It may request sudo for missing system packages. It never signs into your accounts. On a server it uses Xvfb when available, otherwise Chromium can run headless.
+The installer checks prerequisites, installs a checksum-verified private Node.js 24 runtime under `~/.local/share/lz12/node`, builds from the lockfile, installs missing CLIs and downloads Playwright Chromium. It may request sudo for missing system packages. It never signs into your accounts. On a server it uses Xvfb when available, otherwise Chromium can run headless.
 
 ### Remote access
 
@@ -127,7 +127,7 @@ Set these variables when running the downloaded installer with Bash.
 | `LZ12_INSTALL_BROWSER` | `1` | Set to `0` to skip Chromium |
 | `LZ12_SOURCE_DIR` | Release tag | Install from a trusted local checkout |
 
-For the user service, use `systemctl --user status lz12` and `journalctl --user -u lz12`. User services may stop at logout. To stop automatic startup, run `systemctl --user disable --now lz12`. Reinstallation keeps the previous app under the installation directory. Back up project and state files separately before upgrades.
+For the user service, use `systemctl --user status lz12` and `journalctl --user -u lz12`. On systemd hosts the default installer enables lingering with `loginctl enable-linger` and may request sudo. This starts the user manager at boot and keeps **all enabled services for this account** running after logout. The home directory must be available at boot. Check `loginctl show-user "$USER" -p Linger` for `Linger=yes`. Use `LZ12_SERVICE=0` on a fresh install to skip this setup. To stop automatic startup, run `systemctl --user disable --now lz12`. Reinstallation keeps the previous app under the installation directory. Back up project and state files separately before upgrades.
 
 ## Development
 

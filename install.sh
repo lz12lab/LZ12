@@ -2,7 +2,7 @@
 # LZ12 user installer. Run as the account that will own the workspace.
 set -Eeuo pipefail
 umask 077
-version=v1.1.0
+version=v1.1.1
 root="$HOME/.local/share/lz12"
 base="$HOME/.local/bin"
 port=${LZ12_PORT:-3002}
@@ -28,6 +28,7 @@ for tool in curl tar xz sha256sum git python3; do
 done
 mkdir -p "$root" "$base"
 touch "$root/.installed"
+# Resolve the runtime independently of shell aliases and third-party installations.
 export PATH="$root/node/bin:$root/cli/bin:$PATH"
 stage=$(mktemp -d "$root/.stage.XXXXXXXX")
 cleanup() { if [[ -d "$stage" ]]; then rm -r -- "$stage"; fi; }
@@ -40,29 +41,34 @@ else
   fetch "https://codeload.github.com/lz12lab/LZ12/tar.gz/refs/tags/$version" "$stage/app.tgz"
   tar -xzf "$stage/app.tgz" --strip-components=1 -C "$stage/app"
 fi
-if ! command -v npm >/dev/null || ! node -e 'process.exit(Number(process.versions.node.split(".")[0])>=24?0:1)' 2>/dev/null; then
+if [[ ! -x "$root/node/bin/node" ]]; then
   case $(uname -m) in
     x86_64) arch=x64; sum=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17 ;;
     aarch64|arm64) arch=arm64; sum=1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31 ;;
     *) fail 'Install Node.js 24 and npm for this CPU first.' ;;
   esac
-  if [[ ! -x "$root/node/bin/node" ]]; then
-    fetch "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-$arch.tar.xz" "$stage/node.tar.xz"
-    printf '%s  %s\n' "$sum" "$stage/node.tar.xz" | sha256sum --check -
-    mkdir "$stage/node"
-    tar -xJf "$stage/node.tar.xz" --strip-components=1 -C "$stage/node"
-    mv "$stage/node" "$root/node"
-  fi
-  export PATH="$root/node/bin:$PATH"
+  fetch "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-$arch.tar.xz" "$stage/node.tar.xz"
+  printf '%s  %s\n' "$sum" "$stage/node.tar.xz" | sha256sum --check -
+  mkdir "$stage/node"
+  tar -xJf "$stage/node.tar.xz" --strip-components=1 -C "$stage/node"
+  mv "$stage/node" "$root/node"
 fi
+hash -r
+[[ -x "$root/node/bin/npm" && ! -L "$root/node" ]] || fail "Check the private Node.js installation in $root/node."
+"$root/node/bin/node" --version
 cd "$stage/app"
 echo 'Building LZ12…'
 npm ci --include=dev --ignore-scripts --no-audit --no-fund
 npm run build
+standalone_cli() {
+  local bin
+  bin=$(command -v "$1") || return 1
+  [[ "$bin" == /* && "$bin" != */cloudcli/* && "$(readlink -f "$bin")" != */cloudcli/* ]]
+}
 if [[ ${LZ12_INSTALL_CLI:-1} == 1 ]]; then
   missing=()
-  command -v codex >/dev/null || missing+=('@openai/codex@0.180.0')
-  command -v claude >/dev/null || missing+=('@anthropic-ai/claude-code@2.1.357')
+  standalone_cli codex || missing+=('@openai/codex@0.180.0')
+  standalone_cli claude || missing+=('@anthropic-ai/claude-code@2.1.357')
   if ((${#missing[@]})); then
     npm install --global --prefix "$root/cli" --no-fund --no-audit "${missing[@]}"
   fi
@@ -80,9 +86,9 @@ for tool in codex claude; do
   if [[ ${LZ12_INSTALL_CLI:-1} == 1 ]]; then "$tool" --version; fi
 done
 # Capture only executable locations. Never persist the installing shell's environment.
-paths="$root/cli/bin:$(dirname "$(command -v node)"):$base"
+paths="$root/node/bin:$root/cli/bin:$base"
 for tool in codex claude; do
- if command -v "$tool" >/dev/null; then paths="$paths:$(dirname "$(command -v "$tool")")"; fi
+ if standalone_cli "$tool"; then paths="$paths:$(dirname "$(command -v "$tool")")"; fi
 done
 {
   echo '#!/usr/bin/env bash'
@@ -97,7 +103,24 @@ cd "$root"
 if [[ -d app ]]; then mv app "previous-$(date +%s)-$$"; fi
 mv "$stage/app" app
 mv "$stage/launcher" "$base/lz12"
-if [[ ${LZ12_SERVICE:-1} == 1 ]] && systemctl --user show-environment >/dev/null 2>&1; then
+if [[ ${LZ12_SERVICE:-1} == 1 && -d /run/systemd/system ]] && command -v systemctl >/dev/null; then
+  account=$(id -un)
+  export XDG_RUNTIME_DIR="/run/user/$UID"
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+  linger() { loginctl show-user "$account" -p Linger --value 2>/dev/null | grep -qx yes; }
+  if ! linger; then
+    echo "Enabling boot without login for $account (all enabled user services)."
+    loginctl --no-ask-password enable-linger "$account" 2>/dev/null ||
+      sudo loginctl enable-linger "$account" ||
+      fail 'Cannot enable boot without login. Check systemd-logind or use LZ12_SERVICE=0.'
+  fi
+  for attempt in {1..15}; do
+    if linger && systemctl --user show-environment >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+  linger && systemctl --user show-environment >/dev/null 2>&1 ||
+    fail 'User systemd is unavailable. Check loginctl and the user bus (dbus-user-session).'
+
   mkdir -p "$HOME/.config/systemd/user"
   cat > "$HOME/.config/systemd/user/lz12.service" <<'UNIT'
 [Unit]
@@ -105,7 +128,7 @@ Description=LZ12 workspace
 After=network.target
 [Service]
 ExecStart=%h/.local/bin/lz12
-Restart=on-failure
+Restart=always
 RestartSec=5
 UMask=0077
 [Install]
@@ -114,8 +137,9 @@ UNIT
   systemctl --user daemon-reload
   systemctl --user enable lz12.service
   systemctl --user restart lz12.service
+  systemctl --user is-enabled --quiet lz12.service
   for attempt in {1..30}; do
-    if curl -fsS --noproxy '*' "http://127.0.0.1:$port/" 2>/dev/null | grep -q '<title>LZ12</title>'; then
+    if systemctl --user is-active --quiet lz12.service && curl --max-time 2 -fsS --noproxy '*' "http://127.0.0.1:$port/" 2>/dev/null | grep -q '<title>LZ12</title>'; then
       printf 'LZ12 is running at http://127.0.0.1:%s/\n' "$port"
       exit 0
     fi
@@ -123,5 +147,6 @@ UNIT
   done
   fail 'Startup failed. Check journalctl --user -u lz12.service.'
 else
+  echo "Automatic startup is disabled or systemd is unavailable."
   echo "Installed. Start with $base/lz12 and open http://127.0.0.1:$port/"
 fi
