@@ -1,0 +1,118 @@
+# LZ12
+
+[简体中文](README.zh-CN.md) · [Linux installer](install.sh) · [Releases](https://github.com/lz12lab/LZ12/releases)
+
+LZ12 is a self-hosted web workspace for **Codex CLI and Claude Code**. Start a task in one assistant, review what will be shared, and let the other continue in the same folder and chat.
+
+English is the default. Choose **Settings → Language → 简体中文** for Chinese. The preference stays in this browser.
+
+## Quick start on Linux
+
+Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.0/install.sh | bash
+```
+
+To inspect the installer first, [read the script](install.sh) or download and run it separately.
+
+```bash
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.0/install.sh
+less install.sh
+bash install.sh
+```
+
+1. Open **[http://127.0.0.1:3002](http://127.0.0.1:3002)**. If user systemd is unavailable, run `~/.local/bin/lz12` in a terminal first.
+2. Sign into the CLI you want to use. In the LZ12 terminal run `codex login` or `claude auth login`. For a remote Codex host, use `codex login --device-auth` if available. Check **Settings → Assistant accounts** after sign-in. If the Codex model list is empty, run `codex` once in the terminal, then refresh.
+3. Open a trusted project folder under your home directory. Select an assistant, model and permission level before sending your first request.
+
+The installer checks prerequisites, uses Node.js 24+ or installs a private Node.js runtime, builds from the lockfile, installs missing CLIs and downloads Playwright Chromium. It may request sudo for missing system packages. It never signs into your accounts. On a server it uses Xvfb when available, otherwise Chromium can run headless.
+
+### Remote access
+
+**Keep LZ12 on loopback.** This is a single-user application with a host shell, file access and no application login. Anyone with access to its HTTP endpoint can act as the service account. Avoid shared hosts, public port forwarding and unauthenticated proxies.
+
+From your computer, replace the SSH destination below with your own.
+
+```bash
+ssh -N -L 3002:127.0.0.1:3002 user@server
+```
+
+Open the same loopback URL locally. For Google OAuth, add `-L 34129:127.0.0.1:34129` to the tunnel. The SSH view inside LZ12 opens a shell on the machine running the service. Its optional OpenSSH mode requires a local SSH server with an Ed25519 host key.
+
+## Working across assistants
+
+Choose the other assistant in the composer after the current task and queue finish. Preview and edit the handoff before sending. Switching alone sends nothing.
+
+| Mode | What the next assistant receives |
+| --- | --- |
+| Default | Recent conversation, recorded file names and available plan progress |
+| Compact | Short excerpts from the last two messages, file names and progress |
+| Full handoff | All stored chat entries, plans, recorded tool inputs, outputs and edits, up to 200,000 characters |
+| Clear context | No additional chat transcript |
+
+Each assistant keeps its own native session. Returning to an assistant can restore its previous context. All modes still use project memory and the current request. Attachments from previous turns are referenced by path in full handoffs. Review logs for secrets and check your model's context limit.
+
+## Workspace tools
+
+- **Project files** — create, edit, move, upload and download files. Restore trash items or permanently delete a selection.
+- **Development** — inspect Git changes, review code, manage branches and worktrees, and open an interactive terminal.
+- **Browser** — navigate a shared Chromium session, scroll, type directly and capture screenshots.
+- **Automation** — browse locally available skills and cached plugins, save sites and schedule tasks while LZ12 is running.
+- **Chat management** — pin, search, branch, archive or delete chats. Clear shared memory for all listed projects from Settings after reviewing the affected paths.
+
+## Connectors
+
+Open **Connectors**, choose a provider, then set the scope and permissions. Connections default to the current project and read-only access. Use `@` in the composer to mention an enabled connector. Tool results can become part of your chat.
+
+| Provider | Setup |
+| --- | --- |
+| GitHub | Supply a narrowly scoped personal access token for the [official GitHub MCP server](https://github.com/github/github-mcp-server). |
+| Gmail, Google Drive, Google Calendar | Enable the corresponding API in Google Cloud. Use [desktop OAuth credentials](https://developers.google.com/identity/protocols/oauth2/native-app) or a temporary access token. |
+| Custom MCP | Enter a trusted HTTPS Streamable HTTP endpoint. Optional bearer token or X-API-Key. |
+
+Write operations require approval. Custom MCP tools always ask for approval and rely on server annotations for read-only filtering. Review permissions at the provider too. Removing local credentials does not revoke tokens remotely.
+
+## Data and privacy
+
+| Location | Contents |
+| --- | --- |
+| `~/Documents/LZ12` | Initial workspace |
+| `<project>/MEMORY.md` | Shared, editable project memory |
+| `<project>/LZ12/` | Chats, session JSON, attachments, screenshots and project metadata |
+| `~/.local/state/lz12/` | Project index, trash, connector vault and local key |
+| `~/.local/share/lz12/` | Installer-managed app, optional runtime and CLI binaries |
+
+Opening a project can create these files. Check Git status before publishing any project, especially its root memory file. Native CLI sessions remain in their own stores. Chat deletion preserves edited exports, attachments and native CLI history. Clearing memory empties shared memory files only.
+
+Connector credentials are encrypted at rest. The key is stored under the same OS account, so protect the entire account and its backups. A full-access agent or shell can read that account's files. Requests, attachments and tool results can reach the selected AI provider or connected service. Use a separate OS account for sensitive work.
+
+## Installation options
+
+Set these variables when running the downloaded installer with Bash.
+
+| Variable | Default | Use |
+| --- | --- | --- |
+| `LZ12_PORT` | `3002` | Pick a free loopback port |
+| `LZ12_SERVICE` | `1` | Set to `0` for foreground launch only |
+| `LZ12_INSTALL_CLI` | `1` | Set to `0` to manage both CLIs yourself |
+| `LZ12_INSTALL_BROWSER` | `1` | Set to `0` to skip Chromium |
+| `LZ12_SOURCE_DIR` | Release tag | Install from a trusted local checkout |
+
+For the user service, use `systemctl --user status lz12` and `journalctl --user -u lz12`. User services may stop at logout. To stop automatic startup, run `systemctl --user disable --now lz12`. Reinstallation keeps the previous app under the installation directory. Back up project and state files separately before upgrades.
+
+## Development
+
+Use Node.js 24+, npm, Python 3, Bash and Git. Install the CLIs separately for real assistant sessions.
+
+```bash
+npm ci --ignore-scripts
+npm test
+npx playwright install chromium
+npm run regression
+npm start
+```
+
+The tests use temporary projects, simulated CLI responses and mock providers. They do not require personal tokens. The UI regression suite checks both languages. Keep ports 19286 and 34129 free while testing.
+
+LZ12 is an independent project. It is unaffiliated with OpenAI, Anthropic, Google and GitHub.

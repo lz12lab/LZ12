@@ -1,0 +1,33 @@
+{
+  "name": "lz12",
+  "version": "1.0.0",
+  "description": "Local-first web workspace for Codex CLI and Claude Code",
+  "main": "server.mjs",
+  "scripts": {
+    "test": "node --check server.mjs && node --check agents.mjs && node --check browser-mcp.mjs && vite build && node connector-test.mjs",
+    "build": "vite build",
+    "start": "node server.mjs",
+    "regression": "node handoff-test.mjs --en && node handoff-test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "lucide-react": "^1.95.0",
+    "playwright": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1",
+    "vite": "^8.4.5",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  },
+  "private": true
+}

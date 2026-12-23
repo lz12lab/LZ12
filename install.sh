@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# LZ12 user installer. Run as the account that will own the workspace.
+set -Eeuo pipefail
+umask 077
+version=v1.0.0
+root="$HOME/.local/share/lz12"
+base="$HOME/.local/bin"
+port=${LZ12_PORT:-3002}
+fail() { printf 'LZ12: %s\n' "$*" >&2; exit 1; }
+[[ $(uname -s) == Linux ]] || fail 'Linux is required.'
+[[ $EUID != 0 ]] || fail 'Run as a normal user, without sudo.'
+[[ $port =~ ^[1-9][0-9]{0,4}$ ]] && ((port < 65536)) || fail 'Invalid LZ12_PORT.'
+[[ ! -e "$root" || -f "$root/.installed" ]] || fail "Refusing to replace an unmanaged directory at $root."
+[[ ! -e "$base/lz12" || -f "$root/.installed" ]] || fail "An unrelated launcher already exists at $base/lz12."
+if [[ -e "$HOME/.config/systemd/user/lz12.service" && ! -f "$root/.installed" ]]; then
+  fail 'An unrelated lz12.service already exists.'
+fi
+if [[ ! -f "$root/.installed" ]] && (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+  fail 'Port in use. Set LZ12_PORT to a free port.'
+fi
+for tool in curl tar xz sha256sum git python3; do
+  if ! command -v "$tool" >/dev/null; then
+    command -v apt-get >/dev/null && command -v sudo >/dev/null || fail "Install $tool first."
+    sudo apt-get update
+    sudo apt-get install -y ca-certificates curl tar xz-utils coreutils git python3 openssh-client
+    break
+  fi
+done
+mkdir -p "$root" "$base"
+touch "$root/.installed"
+export PATH="$root/node/bin:$root/cli/bin:$PATH"
+stage=$(mktemp -d "$root/.stage.XXXXXXXX")
+cleanup() { if [[ -d "$stage" ]]; then rm -r -- "$stage"; fi; }
+trap cleanup EXIT
+fetch() { curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 3 "$1" -o "$2"; }
+mkdir "$stage/app"
+if [[ -n ${LZ12_SOURCE_DIR:-} ]]; then
+  (cd "$LZ12_SOURCE_DIR" && cp -R src public index.html package.json package-lock.json terminal.py ./*.mjs "$stage/app/")
+else
+  fetch "https://codeload.github.com/lz12lab/LZ12/tar.gz/refs/tags/$version" "$stage/app.tgz"
+  tar -xzf "$stage/app.tgz" --strip-components=1 -C "$stage/app"
+fi
+if ! command -v npm >/dev/null || ! node -e 'process.exit(Number(process.versions.node.split(".")[0])>=24?0:1)' 2>/dev/null; then
+  case $(uname -m) in
+    x86_64) arch=x64; sum=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17 ;;
+    aarch64|arm64) arch=arm64; sum=1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31 ;;
+    *) fail 'Install Node.js 24 and npm for this CPU first.' ;;
+  esac
+  if [[ ! -x "$root/node/bin/node" ]]; then
+    fetch "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-$arch.tar.xz" "$stage/node.tar.xz"
+    printf '%s  %s\n' "$sum" "$stage/node.tar.xz" | sha256sum --check -
+    mkdir "$stage/node"
+    tar -xJf "$stage/node.tar.xz" --strip-components=1 -C "$stage/node"
+    mv "$stage/node" "$root/node"
+  fi
+  export PATH="$root/node/bin:$PATH"
+fi
+cd "$stage/app"
+echo 'Building LZ12…'
+npm ci --include=dev --ignore-scripts --no-audit --no-fund
+npm run build
+if [[ ${LZ12_INSTALL_CLI:-1} == 1 ]]; then
+  missing=()
+  command -v codex >/dev/null || missing+=('@openai/codex@0.180.0')
+  command -v claude >/dev/null || missing+=('@anthropic-ai/claude-code@2.1.357')
+  if ((${#missing[@]})); then
+    npm install --global --prefix "$root/cli" --no-fund --no-audit "${missing[@]}"
+  fi
+fi
+export PATH="$root/cli/bin:$PATH"
+if [[ ${LZ12_INSTALL_BROWSER:-1} == 1 ]]; then
+  ./node_modules/.bin/playwright install chromium
+  if ! node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch(); await b.close()'; then
+    command -v apt-get >/dev/null && command -v sudo >/dev/null || fail 'Install Chromium runtime libraries and retry.'
+    ./node_modules/.bin/playwright install-deps chromium
+    node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch(); await b.close()'
+  fi
+fi
+for tool in codex claude; do
+  if [[ ${LZ12_INSTALL_CLI:-1} == 1 ]]; then "$tool" --version; fi
+done
+# Capture only executable locations. Never persist the installing shell's environment.
+paths="$root/cli/bin:$(dirname "$(command -v node)"):$base"
+for tool in codex claude; do
+ if command -v "$tool" >/dev/null; then paths="$paths:$(dirname "$(command -v "$tool")")"; fi
+done
+{
+  echo '#!/usr/bin/env bash'
+  printf 'export PATH=%q:"$PATH"\n' "$paths"
+  printf 'export PORT=%q LZ12_HOST=127.0.0.1 LZ12_PEER=127.0.0.1\n' "$port"
+  echo 'cd "$HOME/.local/share/lz12/app" || exit 1'
+  echo 'if [[ "${LZ12_HEADLESS:-0}" != 1 && -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]] && command -v xvfb-run >/dev/null && command -v xauth >/dev/null; then exec xvfb-run -a node server.mjs; fi'
+  echo 'exec node server.mjs'
+} > "$stage/launcher"
+chmod 700 "$stage/launcher"
+cd "$root"
+if [[ -d app ]]; then mv app "previous-$(date +%s)-$$"; fi
+mv "$stage/app" app
+mv "$stage/launcher" "$base/lz12"
+if [[ ${LZ12_SERVICE:-1} == 1 ]] && systemctl --user show-environment >/dev/null 2>&1; then
+  mkdir -p "$HOME/.config/systemd/user"
+  cat > "$HOME/.config/systemd/user/lz12.service" <<'UNIT'
+[Unit]
+Description=LZ12 workspace
+After=network.target
+[Service]
+ExecStart=%h/.local/bin/lz12
+Restart=on-failure
+RestartSec=5
+UMask=0077
+[Install]
+WantedBy=default.target
+UNIT
+  systemctl --user daemon-reload
+  systemctl --user enable lz12.service
+  systemctl --user restart lz12.service
+  for attempt in {1..30}; do
+    if curl -fsS --noproxy '*' "http://127.0.0.1:$port/" 2>/dev/null | grep -q '<title>LZ12</title>'; then
+      printf 'LZ12 is running at http://127.0.0.1:%s/\n' "$port"
+      exit 0
+    fi
+    sleep 1
+  done
+  fail 'Startup failed. Check journalctl --user -u lz12.service.'
+else
+  echo "Installed. Start with $base/lz12 and open http://127.0.0.1:$port/"
+fi
