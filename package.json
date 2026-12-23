@@ -1,6 +1,6 @@
 {
   "name": "lz12",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Local-first web workspace for Codex CLI and Claude Code",
   "main": "server.mjs",
   "scripts": {
@@ -29,5 +29,6 @@
   "devDependencies": {
     "prettier": "^3.10.3"
   },
-  "private": true
+  "private": true,
+  "license": "MIT"
 }

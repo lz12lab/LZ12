@@ -1,6 +1,6 @@
 # LZ12
 
-[简体中文](README.zh-CN.md) · [Linux installer](install.sh) · [Releases](https://github.com/lz12lab/LZ12/releases)
+[简体中文](README.zh-CN.md) · [Linux installer](install.sh) · [MIT](LICENSE) · [Releases](https://github.com/lz12lab/LZ12/releases)
 
 LZ12 is a self-hosted web workspace for **Codex CLI and Claude Code**. Start a task in one assistant, review what will be shared, and let the other continue in the same folder and chat.
 
@@ -11,13 +11,13 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.1/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.1/install.sh
 less install.sh
 bash install.sh
 ```
@@ -39,6 +39,18 @@ ssh -N -L 3002:127.0.0.1:3002 user@server
 ```
 
 Open the same loopback URL locally. For Google OAuth, add `-L 34129:127.0.0.1:34129` to the tunnel. The SSH view inside LZ12 opens a shell on the machine running the service. Its optional OpenSSH mode requires a local SSH server with an Ed25519 host key.
+
+## Screenshots
+
+These screenshots use a fictional demo project. Select an image for the full resolution.
+
+| Workspace | Assistant handoff |
+| --- | --- |
+| [![Workspace](docs/images/workspace.png)](docs/images/workspace.png) | [![Assistant handoff](docs/images/handoff.png)](docs/images/handoff.png) |
+
+| File manager | Connectors |
+| --- | --- |
+| [![File manager](docs/images/files.png)](docs/images/files.png) | [![Connectors](docs/images/connectors.png)](docs/images/connectors.png) |
 
 ## Working across assistants
 
@@ -116,3 +128,7 @@ npm start
 The tests use temporary projects, simulated CLI responses and mock providers. They do not require personal tokens. The UI regression suite checks both languages. Keep ports 19286 and 34129 free while testing.
 
 LZ12 is an independent project. It is unaffiliated with OpenAI, Anthropic, Google and GitHub.
+
+## License
+
+LZ12 is licensed under the [MIT License](LICENSE). Third-party software and services remain subject to their own licenses and terms.

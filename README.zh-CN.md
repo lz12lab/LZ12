@@ -1,6 +1,6 @@
 # LZ12
 
-[English](README.md) · [Linux 安装脚本](install.sh) · [发布版本](https://github.com/lz12lab/LZ12/releases)
+[English](README.md) · [Linux 安装脚本](install.sh) · [MIT](LICENSE) · [发布版本](https://github.com/lz12lab/LZ12/releases)
 
 LZ12 是一款自托管的 Web 工作台，把 Codex CLI 和 Claude Code 放在同一个界面里。你可以在同一个项目、同一条聊天中切换助手，预览和编辑即将交接的内容。
 
@@ -11,13 +11,13 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI 和 Claude Code 放在�
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.1/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.0.1/install.sh
 less install.sh
 bash install.sh
 ```
@@ -39,6 +39,18 @@ ssh -N -L 3002:127.0.0.1:3002 user@server
 ```
 
 然后在本机打开同一个回环地址。Google OAuth 还需要添加 `-L 34129:127.0.0.1:34129`。应用里的 SSH 入口默认打开运行 LZ12 的主机终端，可选 OpenSSH 模式需要本机 SSH 服务和 Ed25519 主机密钥。
+
+## 界面截图
+
+以下截图使用虚构的演示项目。点击图片查看原图。
+
+| 聊天工作台 | 跨助手交接 |
+| --- | --- |
+| [![聊天工作台](docs/images/workspace.png)](docs/images/workspace.png) | [![跨助手交接](docs/images/handoff.png)](docs/images/handoff.png) |
+
+| 文件管理器 | 连接器 |
+| --- | --- |
+| [![文件管理器](docs/images/files.png)](docs/images/files.png) | [![连接器](docs/images/connectors.png)](docs/images/connectors.png) |
 
 ## 跨助手交接
 
@@ -89,3 +101,7 @@ LZ12_PORT=3100 LZ12_INSTALL_CLI=0 bash install.sh
 使用 `systemctl --user status lz12` 查看服务，使用 `journalctl --user -u lz12` 查看日志。注销后用户服务可能停止。要关闭服务及自启动，运行 `systemctl --user disable --now lz12`。升级前请备份项目和状态目录。
 
 开发与测试请参阅[英文说明](README.md#development)。LZ12 是独立项目，与 OpenAI、Anthropic、Google 和 GitHub 没有关联。
+
+## 许可证
+
+LZ12 使用 [MIT 许可证](LICENSE)。第三方依赖与服务受各自的许可及条款约束。
