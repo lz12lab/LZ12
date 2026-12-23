@@ -1,3 +1,5 @@
+import { translateUI } from './i18n.mjs'
+import { createRooms } from './rooms.mjs'
 import fs from 'node:fs'
 import { randomUUID, createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
@@ -169,7 +171,10 @@ export function createTeams({ dir, launch, auth }) {
             execute(
               r,
               x,
-              'Your role: ' +
+              (x.agent === 'muse'
+                ? 'You are a remote adviser. You cannot see the project or execute local commands. Answer from the supplied task only. '
+                : '') +
+                'Your role: ' +
                 x.role +
                 '\nUser goal: ' +
                 r.goal +
@@ -190,14 +195,12 @@ export function createTeams({ dir, launch, auth }) {
           execute(r, m, next)
         } else if (!r.members.slice(1).some(busy)) {
           r.phase = 'reviewing'
-          const results = r.members
-            .slice(1)
-            .map((x) => ({
-              member: x.i,
-              task: x.task,
-              status: x.status,
-              report: x.output.slice(-6000),
-            }))
+          const results = r.members.slice(1).map((x) => ({
+            member: x.i,
+            task: x.task,
+            status: x.status,
+            report: x.output.slice(-6000),
+          }))
           execute(
             r,
             r.members[0],
@@ -212,7 +215,9 @@ export function createTeams({ dir, launch, auth }) {
         m.status = 'failed'
         m.error =
           e instanceof SyntaxError
-            ? 'Invalid plan. Retry with a more specific goal. / 分工格式有误，请明确目标后重试。'
+            ? translateUI(
+                'Invalid plan. Retry with a more specific goal. / 分工格式有误，请明确目标后重试。',
+              )
             : e.message
         for (const x of r.members)
           if (x.status === 'waiting') x.status = 'stopped'
@@ -239,6 +244,77 @@ export function createTeams({ dir, launch, auth }) {
       queueMicrotask(() => done(e.message))
     }
   }
+  function validate(input, a, room = true, base, path, root) {
+    check(
+      Array.isArray(input) &&
+        input.length >= (room ? 1 : 2) &&
+        input.length <= 7,
+    )
+    const members = input.map(({ agent, role, model, effort, mode }, i) => {
+      check(
+        ['codex', 'agy', 'claude', 'muse'].includes(agent) && a[agent],
+        'Sign in first · ' + agent,
+      )
+      const choices =
+        agent === 'codex'
+          ? a.models
+          : agent === 'muse'
+            ? a.museModels
+            : agent === 'agy'
+              ? a.agyModels
+              : ['default', 'sonnet', 'opus', 'haiku'].map((id) => ({
+                  id,
+                  levels: ['low', 'medium', 'high', 'xhigh', 'max'],
+                }))
+      if (room) {
+        check(
+          ['read', 'default'].includes(mode),
+          translateUI('仅支持只读和可编辑'),
+        )
+        if (!model) {
+          model = choices[0]?.id
+          const levels = choices[0]?.levels || []
+          effort = levels.includes('medium') ? 'medium' : levels[0] || 'none'
+        }
+        role =
+          role ||
+          {
+            codex: 'Codex',
+            claude: 'Claude Code',
+            agy: 'Antigravity',
+            muse: 'Muse AI',
+          }[agent]
+      }
+      const choice = choices.find((x) => x.id === model)
+      check(
+        choice &&
+          (choice.levels?.length
+            ? choice.levels.includes(effort)
+            : effort === 'none'),
+        'Check model and effort · ' + agent,
+      )
+      check(
+        (agent !== 'muse' || mode === 'read') &&
+          ['read', 'default', 'full'].includes(mode) &&
+          (room || (i && base) || mode === 'read'),
+        'Write access requires a Git project with a commit',
+      )
+      if (room) return { i, role: field(role, 100), agent, model, effort, mode }
+      return {
+        i,
+        role: field(role, 100),
+        agent,
+        model,
+        effort,
+        mode,
+        status: 'waiting',
+        output: '',
+        path: i && base ? root + '/' + i : path,
+      }
+    })
+    return members
+  }
+  const rooms = createRooms({ key, launch, auth, validate })
   async function start(path, b) {
     check(
       !starting.has(path) && !history(path).some(live),
@@ -250,52 +326,7 @@ export function createTeams({ dir, launch, auth }) {
       const base = head(path),
         id = randomUUID(),
         root = key(path) + '/' + id
-      check(
-        Array.isArray(b.members) &&
-          b.members.length >= 2 &&
-          b.members.length <= 7,
-      )
-      const members = b.members.map(
-        ({ agent, role, model, effort, mode }, i) => {
-          check(
-            ['codex', 'agy', 'claude'].includes(agent) && a[agent],
-            'Sign in first · ' + agent,
-          )
-          const choices =
-            agent === 'codex'
-              ? a.models
-              : agent === 'agy'
-                ? a.agyModels
-                : ['default', 'sonnet', 'opus', 'haiku'].map((id) => ({
-                    id,
-                    levels: ['low', 'medium', 'high', 'xhigh', 'max'],
-                  }))
-          const choice = choices.find((x) => x.id === model)
-          check(
-            choice &&
-              (choice.levels?.length
-                ? choice.levels.includes(effort)
-                : effort === 'none'),
-            'Check model and effort · ' + agent,
-          )
-          check(
-            ['read', 'default', 'full'].includes(mode) &&
-              ((i && base) || mode === 'read'),
-            'Write access requires a Git project with a commit',
-          )
-          return {
-            i,
-            role: field(role, 100),
-            agent,
-            model,
-            effort,
-            mode,
-            status: 'waiting',
-            output: '',
-            path: i && base ? root + '/' + i : path,
-          }
-        },
-      )
+      const members = validate(b.members, a, false, base, path, root)
       const r = {
         id,
         root,
@@ -337,10 +368,12 @@ export function createTeams({ dir, launch, auth }) {
   }
   return {
     shutdown() {
+      rooms.shutdown()
       for (const list of runs.values())
         for (const r of list) if (live(r)) end(r)
     },
     async api(path, b) {
+      if (b.op?.startsWith('room')) return rooms.api(path, b)
       const list = history(path)
       if (b.op === 'start') await start(path, b)
       else if (b.op !== 'list') {
@@ -372,7 +405,9 @@ export function createTeams({ dir, launch, auth }) {
             git(path, ['apply', '--check', '-'], p.diff)
           } catch {
             throw Error(
-              'Patch conflict. Resolve manually in the worktree. / 补丁冲突，请在工作树中手动处理。',
+              translateUI(
+                'Patch conflict. Resolve manually in the worktree. / 补丁冲突，请在工作树中手动处理。',
+              ),
             )
           }
           git(path, ['apply', '-'], p.diff)

@@ -2,7 +2,7 @@
 # LZ12 user installer. Run as the account that will own the workspace.
 set -Eeuo pipefail
 umask 077
-version=v1.3.0
+version=v1.4.0
 root="$HOME/.local/share/lz12"
 base="$HOME/.local/bin"
 port=${LZ12_PORT:-3002}
@@ -36,7 +36,7 @@ trap cleanup EXIT
 fetch() { curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 3 "$1" -o "$2"; }
 mkdir "$stage/app"
 if [[ -n ${LZ12_SOURCE_DIR:-} ]]; then
-  (cd "$LZ12_SOURCE_DIR" && cp -R LICENSE src vault public index.html package.json package-lock.json terminal.py ./*.mjs "$stage/app/")
+  (cd "$LZ12_SOURCE_DIR" && cp -R LICENSE gadget src vault public index.html package.json package-lock.json terminal.py ./*.mjs "$stage/app/")
 else
   fetch "https://codeload.github.com/lz12lab/LZ12/tar.gz/refs/tags/$version" "$stage/app.tgz"
   tar -xzf "$stage/app.tgz" --strip-components=1 -C "$stage/app"
@@ -91,6 +91,10 @@ if [[ ${LZ12_INSTALL_AGY:-${LZ12_INSTALL_CLI:-1}} == 1 ]]; then
   fi
   agy --version
   agy acp --help >/dev/null 2>&1 || fail 'Update Antigravity CLI to a version with ACP support.'
+fi
+if [[ ${LZ12_INSTALL_MUSE:-0} == 1 ]]; then
+  [[ "$port" == 3002 ]] || fail 'The optional Muse pairing UI requires the default port 3002.'
+  bash gadget/install.sh
 fi
 if [[ ${LZ12_INSTALL_BROWSER:-1} == 1 ]]; then
   ./node_modules/.bin/playwright install chromium

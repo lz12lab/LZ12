@@ -1,0 +1,374 @@
+.room-tools,
+.room-body header,
+.room-members {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.room-members span {
+  background: var(--side);
+}
+.room-body section {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  gap: 10px;
+  min-height: 0;
+  min-width: 0;
+}
+.room-body header {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.teams button.halt,
+.room-ui [role='alert'] {
+  color: #e34343;
+  background: #e34a4a15;
+  font-weight: 600;
+}
+.room-members {
+  font-size: 12px;
+  max-height: 80px;
+  overflow: auto;
+}
+.room-members span {
+  padding: 4px 9px;
+  border-radius: 15px;
+  overflow-wrap: anywhere;
+}
+.room-members .speaking {
+  background: #11ae801a;
+  color: #14996e;
+}
+.room-log {
+  overflow: auto;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.room-log article {
+  padding: 9px 4px;
+}
+.room-log .mine {
+  text-align: right;
+}
+.room-log .md {
+  font-size: 14px;
+  line-height: 1.65;
+  max-width: 100%;
+  margin: 4px 0;
+}
+.room-text {
+  white-space: pre-wrap;
+  text-align: left;
+}
+.mine .room-text {
+  background: var(--side);
+  border-radius: 16px;
+  padding: 10px 14px;
+  width: fit-content;
+  margin: 4px 0 0 auto;
+  max-width: 90%;
+}
+.room-compose {
+  padding: 8px;
+  box-shadow: var(--shadow);
+}
+.teams .room-compose textarea {
+  height: 54px;
+  padding: 6px;
+  resize: none;
+  outline: 0;
+  border: 0;
+}
+.teams .room-compose select {
+  font-size: 12px;
+  border: none;
+  max-width: 42%;
+}
+.room-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  height: 100%;
+  text-align: center;
+}
+.room-empty svg {
+  width: 28px;
+  height: 28px;
+}
+.room-compose {
+  position: relative;
+}
+.room-options {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  border-radius: 14px;
+  padding: 6px;
+  max-height: 190px;
+  overflow: auto;
+  max-width: 100%;
+  z-index: 2;
+}
+.room-options button {
+  width: 100%;
+  justify-content: space-between;
+}
+.room-options [aria-selected='true'] {
+  background: var(--sel);
+}
+.room-text strong {
+  color: var(--accent);
+}
+.room-ui {
+  min-width: 0;
+  overflow: auto;
+  padding: 0 clamp(12px, 3vw, 38px) 20px;
+}
+.room-ui small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.room-ui svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.room-ui button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+.room-ui button.tm-go {
+  margin-left: auto;
+  background: var(--fg);
+  color: var(--bg);
+  padding: 9px 15px;
+}
+.room-ui button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.room-ui select,
+.room-ui textarea,
+.room-new input:not([type='checkbox']),
+.room-folder {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-width: 0;
+  padding: 9px 12px;
+}
+.room-ui select {
+  font-size: 13px;
+  padding: 6px 9px;
+}
+.room-new {
+  margin: clamp(12px, 6vh, 88px) auto 24px;
+  width: min(100%, 540px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+}
+.room-new h2 {
+  font-size: 23px;
+  margin: 0 0 16px;
+  letter-spacing: -0.5px;
+}
+.room-new > label {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.room-new input:not([type='checkbox']),
+.room-new .room-folder {
+  height: 43px;
+  width: 100%;
+  font-size: 14px;
+  text-align: left;
+  justify-content: flex-start;
+}
+.room-folder > svg:last-child {
+  margin-left: auto;
+}
+.room-folder {
+  margin-bottom: 12px;
+}
+.room-picker,
+.member-editor {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--side);
+}
+.room-picker h3 {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+.room-picker .browse {
+  max-height: 22vh;
+  overflow: auto;
+}
+.room-picker .inline input {
+  flex: 1;
+  width: 0;
+}
+.room-picker .foot {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.room-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  border-top: 1px solid var(--line);
+}
+.room-person > :first-child {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.room-person label {
+  cursor: pointer;
+}
+.room-person input {
+  accent-color: var(--fg);
+  width: 16px;
+  height: 16px;
+}
+.room-new .room-tools {
+  margin-top: 14px;
+}
+.member-editor {
+  overflow: auto;
+  max-height: 32vh;
+  flex-shrink: 0;
+}
+.member-editor .room-person:first-child {
+  border: 0;
+}
+.room-body {
+  width: min(100%, 860px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.room-body > section {
+  flex: 1;
+  padding: 0;
+  min-height: 0;
+}
+.room-body header {
+  height: auto;
+  min-height: 42px;
+  padding: 0;
+  justify-content: flex-start;
+}
+.room-body header > div {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.room-body header b {
+  font-size: 17px;
+}
+.room-body header small {
+  margin-left: 7px;
+}
+.room-log {
+  padding: 10px 2px;
+}
+.room-log article {
+  margin: 0 0 8px;
+}
+.room-compose {
+  border: 1px solid var(--border);
+  border-radius: 19px;
+  padding: 10px 12px;
+  flex: none;
+}
+.teams .room-compose textarea {
+  display: block;
+  width: 100%;
+  height: 76px;
+  font-size: 15px;
+}
+.room-tools small {
+  max-width: 65%;
+}
+.room-ui .room-options button {
+  justify-content: space-between;
+}
+@container (max-width:540px) {
+  .room-body header b {
+    font-size: 15px;
+  }
+  .room-ui button.tm-go {
+    padding: 8px 10px;
+  }
+  .room-ui .room-compose select {
+    font-size: 12px;
+    padding: 5px 3px;
+  }
+  .room-tools {
+    gap: 3px;
+  }
+  .room-compose textarea {
+    height: 58px;
+  }
+  .room-members {
+    max-height: 54px;
+  }
+  .room-body > section {
+    gap: 5px;
+  }
+}
+.room-body header .link-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.link-switch span {
+  display: inline-flex;
+  width: 30px;
+  height: 18px;
+  align-items: center;
+  background: #858585;
+  border-radius: 12px;
+  padding: 2px;
+  box-sizing: border-box;
+}
+.link-switch span:before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  background: white;
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+.link-switch[aria-checked='true'] span {
+  background: #198754;
+}
+.link-switch[aria-checked='true'] span:before {
+  transform: translateX(12px);
+}

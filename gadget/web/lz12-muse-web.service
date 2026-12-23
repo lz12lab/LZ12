@@ -1,0 +1,18 @@
+[Unit]
+After=lz12-muse-control.socket
+Requires=lz12-muse-control.socket
+StartLimitIntervalSec=0
+[Service]
+User=lz12-muse
+EnvironmentFile=/etc/lz12-muse-web.conf
+ExecStart=/usr/bin/python3 -IB /opt/lz12-muse/web/web.py
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+InaccessiblePaths=-/var/lib/lz12-muse
+PrivateTmp=yes
+LimitCORE=0
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

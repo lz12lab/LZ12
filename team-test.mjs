@@ -10,10 +10,12 @@ const auth = async () => ({
   codex: true,
   claude: true,
   agy: true,
+  muse: true,
+  museModels: [{ id: 'default', levels: ['medium'] }],
   models: [{ id: 'default', levels: ['medium'] }],
   agyModels: [{ id: 'default', levels: ['medium'] }],
 })
-const names = ['codex', 'claude', 'agy']
+const names = ['codex', 'claude', 'agy', 'muse']
 const members = names.map((agent) => ({
   agent,
   model: 'default',
@@ -41,6 +43,7 @@ function launch(chat, opts, update, finish) {
 const plan = JSON.stringify({
   assignments: [
     { member: 2, task: 'Check' },
+    { member: 3, task: 'Observe' },
     { member: 1, task: 'Build' },
   ],
 })
@@ -66,7 +69,7 @@ try {
     '-qm',
     'Demo',
   )
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     const order = [...members.slice(i), ...members.slice(0, i)]
     r = await start(order)
     await assert.rejects(start())
@@ -87,8 +90,9 @@ try {
     await call('note', 1, { text: 'second pass' })
     jobs.shift().send('OK')
     await Promise.resolve()
-    assert.equal(jobs[1].opts.text, 'second pass')
+    assert.equal(jobs[2].opts.text, 'second pass')
     jobs.shift().send('Tested')
+    jobs.shift().send('Observed')
     jobs.shift().send('Built')
     await Promise.resolve()
     assert.equal(jobs.length, 1)

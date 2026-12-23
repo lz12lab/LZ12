@@ -1,5 +1,8 @@
+import { translateUI } from './i18n.mjs'
 import { tr, label as vaultLabel } from '../vault/locale.mjs'
-import { translateUI, language, switchLanguage } from './i18n.mjs'
+import { language, switchLanguage } from './i18n.mjs'
+import { ContextMeter } from './ContextMeter'
+import MusePair from './MusePair'
 import Connectors from './Connectors'
 import WebSSH from './WebSSH'
 import { createPortal } from 'react-dom'
@@ -92,7 +95,12 @@ import {
   Pin as Tack,
   Play,
 } from 'lucide-react'
-const agents = { codex: 'Codex', claude: 'Claude Code', agy: 'Antigravity' },
+const agents = {
+    codex: 'Codex',
+    claude: 'Claude Code',
+    agy: 'Antigravity',
+    muse: 'Muse AI',
+  },
   modes = {
     default: translateUI('默认权限'),
     read: translateUI('只读模式'),
@@ -260,7 +268,8 @@ function VaultPicker({ choose, path, id, agent }) {
     </>
   )
 }
-import Teams from './Teams'
+import Teams, { useDirectory, ArchivedRooms } from './Teams'
+import Rooms from './Rooms'
 function Modal({ close, children }) {
   return (
     <div className="veil" onMouseDown={close}>
@@ -556,7 +565,7 @@ function handoffText(c, to, compact = false) {
   const last = c.messages.findLastIndex(
     (m) => m.type === 'transfer' && m.from === to,
   )
-  const chunk = c.messages.slice(Math.max(0, last))
+  const chunk = c.messages.slice(Math.max(c.memoryStart || 0, last))
   const edits = [
     ...new Set(
       chunk
@@ -574,13 +583,16 @@ function handoffText(c, to, compact = false) {
     .map(
       (m) =>
         (m.type === 'user' ? translateUI('用户') : agents[m.agent || c.agent]) +
-        (language === 'zh' ? '：' : ': ') +
+        '：' +
         m.text.slice(0, 2500),
     )
     .join('\n\n')
   const progress = chunk.findLast((m) => m.progress || m.progressText)
-  const first = c.messages.find((m) => m.type === 'user')?.text || ''
+  const first =
+    c.messages.slice(c.memoryStart || 0).find((m) => m.type === 'user')?.text ||
+    ''
   return [
+    c.digest?.text && translateUI('历史摘要（仅供参考）\n') + c.digest.text,
     last < 0 && chunk.filter((m) => m.type === 'user').length > 5
       ? translateUI('最初目标：') + first.slice(0, 1200)
       : '',
@@ -599,7 +611,7 @@ function handoffText(c, to, compact = false) {
           .map(
             (m) =>
               (m.type === 'user' ? translateUI('用户') : translateUI('助手')) +
-              (language === 'zh' ? '：' : ': ') +
+              '：' +
               m.text.slice(-600),
           )
           .join('\n')
@@ -625,25 +637,33 @@ function App() {
     history.replaceState(
       null,
       '',
-      on ? '#ssh' : id ? '#chat/' + id : location.pathname,
+      on
+        ? '#ssh'
+        : roomView
+          ? '#room/' + roomView
+          : id
+            ? '#chat/' + id
+            : location.pathname,
     )
   }
   const [pinned, pin] = persistent('links-v5', [
-      'teams',
-      ...(JSON.parse(localStorage.getItem('links-v4') || 'null') || [
-        ...new Set(
-          (
-            JSON.parse(
-              localStorage.getItem('links-v3') ||
-                localStorage.getItem('links-v2') ||
-                localStorage.getItem('links') ||
-                'null',
-            ) || ['storage', 'review', 'plugins']
-          )
-            .flatMap((x) => (x === 'storage' ? [x, 'ssh'] : [x]))
-            .concat('ssh', 'connectors')
-            .flatMap((x) => (x === 'ssh' ? [x, 'vault'] : [x])),
-        ),
+      ...new Set([
+        'teams',
+        ...(JSON.parse(localStorage.getItem('links-v4') || 'null') || [
+          ...new Set(
+            (
+              JSON.parse(
+                localStorage.getItem('links-v3') ||
+                  localStorage.getItem('links-v2') ||
+                  localStorage.getItem('links') ||
+                  'null',
+              ) || ['storage', 'review', 'plugins']
+            )
+              .flatMap((x) => (x === 'storage' ? [x, 'ssh'] : [x]))
+              .concat('ssh', 'connectors')
+              .flatMap((x) => (x === 'ssh' ? [x, 'vault'] : [x])),
+          ),
+        ]),
       ]),
     ]),
     [filter, filterBy] = use(translateUI('全部')),
@@ -694,23 +714,103 @@ function App() {
     cwd =
       chat?.path || (state.projects.includes(path) ? path : state.projects[0]),
     busy = chat?.busy || sending
+  const [roomView, setRoomView] = use(
+    () => location.hash.match(/^#room\/(new|[a-f0-9-]+)$/)?.[1] || '',
+  )
+  const [teamOpen, setTeamOpen] = use(!!roomView)
+  const roomDrafts = useRef(new Map())
+  function visitRoom(next, record = true, p = cwd) {
+    if (record) {
+      stack.current.push({ id, path: cwd, room: roomView })
+      setFuture([])
+    }
+    if (!roomView) draftsRef.current.set(id || cwd, { text, files })
+    if (next !== 'new') reloadRooms()
+    folder(p)
+    select('')
+    setRoomView(next)
+    setTeamOpen(true)
+    if (narrow()) {
+      sidebar(false)
+      pane('')
+    }
+    open('')
+    dialog('')
+    history.replaceState(null, '', '#room/' + next)
+  }
+  const [directory, reloadRooms] = useDirectory(
+    teamOpen || modal === 'archive' || !!roomView,
+    roomView,
+    state.projects,
+  )
+  useEffect(() => {
+    const match = directory.rooms.find((x) => x.id === roomView && !x.archive)
+    if (match && (match.path !== cwd || id)) {
+      folder(match.path)
+      select('')
+    }
+  }, [roomView, directory.rooms])
+  async function manageRoom(x, action) {
+    const deleting = action === 'delete'
+    if (
+      deleting &&
+      !window.confirm(
+        translateUI('永久删除房间「') +
+          x.name +
+          translateUI(
+            '」及 LZ12 群聊记录？此操作不可撤销。项目文件夹、附件、手动修改的记录和服务商历史会保留。',
+          ),
+      )
+    )
+      return
+    if (
+      !deleting &&
+      x.status === 'running' &&
+      !window.confirm(translateUI('归档会停止房间内所有智能体，继续吗？'))
+    )
+      return
+    try {
+      const result = await api('teams', {
+        path: x.path,
+        room: x.id,
+        op: deleting ? 'roomDelete' : 'roomArchive',
+        confirm: deleting,
+        updated: x.updated,
+        archive: action === 'archive',
+      })
+      reloadRooms()
+      if (action === 'restore') {
+        visitRoom(x.id, true, x.path)
+        return
+      }
+      if (deleting) roomDrafts.current.delete(x.id)
+      stack.current = stack.current.filter((v) => v.room !== x.id)
+      setFuture(future.filter((v) => v.room !== x.id))
+      if (roomView === x.id) go(null, x.path, false)
+      if (result.kept) flash(translateUI('已保留手动修改的群聊记录'))
+    } catch (e) {
+      reloadRooms()
+      window.alert(e.message)
+    }
+  }
   const keyScope = JSON.stringify([id, cwd, active])
   const selectedKey = chosenKey?.scope === keyScope ? chosenKey.item : null
   useEffect(() => {
     chooseKey(null)
     dialog((m) => (m === 'vaultPicker' ? '' : m))
   }, [keyScope])
-
   const models =
     active === 'codex'
       ? auth.models
-      : active === 'agy'
-        ? auth.agyModels || []
-        : ['default', 'sonnet', 'opus', 'haiku'].map((id, i) => ({
-            id,
-            label: [translateUI('自动选择'), 'Sonnet', 'Opus', 'Haiku'][i],
-            levels: ['low', 'medium', 'high', 'xhigh', 'max'],
-          }))
+      : active === 'muse'
+        ? auth.museModels || []
+        : active === 'agy'
+          ? auth.agyModels || []
+          : ['default', 'sonnet', 'opus', 'haiku'].map((id, i) => ({
+              id,
+              label: [translateUI('自动选择'), 'Sonnet', 'Opus', 'Haiku'][i],
+              levels: ['low', 'medium', 'high', 'xhigh', 'max'],
+            }))
   const pref = prefs[active] || {},
     model = models.find((m) => m.id === pref.model) || models[0],
     effort = model?.levels.includes(pref.effort)
@@ -894,6 +994,18 @@ function App() {
     )
   }
   const selectedLink = (k) => {
+    if (k === 'teams' && pinned.includes(k))
+      return (
+        <Teams
+          key="teams"
+          data={directory}
+          manage={manageRoom}
+          selected={roomView}
+          choose={visitRoom}
+          expanded={teamOpen}
+          expand={setTeamOpen}
+        />
+      )
     const [I, title] = links[k]
     return (
       <button key={k} onClick={() => show(k)}>
@@ -927,32 +1039,34 @@ function App() {
     [extra, setExtra] = use(''),
     [cursor, move] = use(0)
   const reviews =
-    active === 'agy'
-      ? {
-          user: [translateUI('手动审查'), 'Antigravity · Default'],
-          edits: [translateUI('接受编辑'), 'Antigravity · Accept edits'],
-          auto: [translateUI('自动审查'), 'Antigravity · Auto'],
-        }
-      : active === 'codex'
+    active === 'muse'
+      ? { user: [translateUI('仅对话'), 'Muse AI'] }
+      : active === 'agy'
         ? {
-            user: [translateUI('手动审查'), translateUI('需要批准时询问我')],
-            auto: [
-              translateUI('自动审查'),
-              translateUI('由 Codex 判断操作风险'),
-            ],
-            strict: [
-              translateUI('严格审查'),
-              translateUI('不受信任的命令都要确认'),
-            ],
+            user: [translateUI('手动审查'), 'Antigravity · Default'],
+            edits: [translateUI('接受编辑'), 'Antigravity · Accept edits'],
+            auto: [translateUI('自动审查'), 'Antigravity · Auto'],
           }
-        : {
-            user: [translateUI('手动审查'), translateUI('需要批准时询问我')],
-            auto: [
-              translateUI('自动审查'),
-              translateUI('由 Claude Code 自动评估'),
-            ],
-            edits: [translateUI('接受编辑'), translateUI('自动允许文件编辑')],
-          }
+        : active === 'codex'
+          ? {
+              user: [translateUI('手动审查'), translateUI('需要批准时询问我')],
+              auto: [
+                translateUI('自动审查'),
+                translateUI('由 Codex 判断操作风险'),
+              ],
+              strict: [
+                translateUI('严格审查'),
+                translateUI('不受信任的命令都要确认'),
+              ],
+            }
+          : {
+              user: [translateUI('手动审查'), translateUI('需要批准时询问我')],
+              auto: [
+                translateUI('自动审查'),
+                translateUI('由 Claude Code 自动评估'),
+              ],
+              edits: [translateUI('接受编辑'), translateUI('自动允许文件编辑')],
+            }
   const reviewerKey = reviews[reviewer] ? reviewer : 'user'
   const depths = [
     translateUI('仅严重问题'),
@@ -969,6 +1083,8 @@ function App() {
   const quotaRequest = useRef(0)
   async function showQuota(clear = false) {
     if (clear) type('')
+    if (active === 'muse')
+      return flash(translateUI('请在 Muse App 中查看用量。'))
     const id = ++quotaRequest.current
     setQuota(null)
     show('agyUsage')
@@ -976,7 +1092,7 @@ function App() {
     if (id === quotaRequest.current) setQuota(res)
   }
   const quotaCommand =
-    active === 'agy' &&
+    ['agy', 'muse'].includes(active) &&
     /^\/u?s?a?g?e?$/i.test(text.trim()) &&
     '/usage'.startsWith(text.trim().toLowerCase())
   const slash = token?.startsWith('/') && active === 'codex'
@@ -1041,9 +1157,18 @@ function App() {
           .map((f) => ({ name: f, description: translateUI('项目文件') })),
       ]
     : quotaCommand
-      ? [{ name: 'usage', description: translateUI('查看 Antigravity 额度') }]
+      ? [
+          {
+            name: 'usage',
+            description:
+              active === 'muse'
+                ? translateUI('在 Muse App 中查看用量')
+                : translateUI('查看 Antigravity 额度'),
+          },
+        ]
       : slash
         ? [
+            { name: 'compact', description: translateUI('压缩本次对话上下文') },
             { name: 'plan', description: translateUI('切换计划模式') },
             { name: 'git', description: translateUI('工作树与分支') },
             { name: 'browser', description: translateUI('打开浏览器') },
@@ -1066,7 +1191,7 @@ function App() {
           if (!ignore) setSkills(v)
         })
         .catch((e) => {
-          if (!ignore && !e.message.includes('ENOENT')) flash(e.message)
+          if (!ignore) flash(e.message)
         })
         .finally(() => {
           if (!ignore) load(false)
@@ -1088,6 +1213,10 @@ function App() {
     }
     if (quotaCommand && fromMenu && v.name === 'usage') return showQuota(true)
     if (slash && fromMenu) {
+      if (v.name === 'compact') {
+        type('')
+        return compress()
+      }
       if (v.name === 'new') go(null)
       else execute(v.name)
     } else {
@@ -1097,13 +1226,20 @@ function App() {
     }
   }
   function show(x) {
+    if (x === 'teams') {
+      if (!pinned.includes('teams')) pin(['teams', ...pinned])
+      setTeamOpen(true)
+      sidebar(true)
+      dialog('')
+      open('')
+      return
+    }
     if (x === 'vault') {
       dialog('')
       open('')
       openVault()
       return
     }
-
     if (x === 'ssh') {
       open('')
       dialog('')
@@ -1129,14 +1265,15 @@ function App() {
   function go(c, p = c?.path || cwd, record = true) {
     stage(null)
     previewSet(null)
-    draftsRef.current.set(id || cwd, { text, files })
+    setRoomView('')
+    if (!roomView) draftsRef.current.set(id || cwd, { text, files })
     const pending = draftsRef.current.get(c?.id || p)
 
     history.replaceState(null, '', c ? '#chat/' + c.id : location.pathname)
     planning(!!c?.plan)
     if (p !== cwd) dest(null)
     if (record) {
-      stack.current.push({ id, path: cwd })
+      stack.current.push({ id, path: cwd, room: roomView })
       setFuture([])
     }
     if (c) {
@@ -1163,9 +1300,10 @@ function App() {
     const dest = forward ? future.at(-1) : stack.current.pop()
     if (!dest) return
     if (forward) {
-      stack.current.push({ id, path: cwd })
+      stack.current.push({ id, path: cwd, room: roomView })
       setFuture(future.slice(0, -1))
-    } else setFuture([...future, { id, path: cwd }])
+    } else setFuture([...future, { id, path: cwd, room: roomView }])
+    if (dest.room) return visitRoom(dest.room, false, dest.path)
     go(
       chats.find((c) => c.id === dest.id),
       dest.path,
@@ -1203,8 +1341,25 @@ function App() {
       return flash(translateUI('附件总大小不能超过 12 MB'))
     attach(f)
   }
+  async function compress(auto) {
+    if (!chat || busy || pending || chat.fork || chat.queue?.length)
+      return flash(translateUI('请先完成对话、交接或队列'))
+    try {
+      const result = await api('compact', { id: chat.id, auto })
+      if (auto === undefined)
+        flash(
+          result.changed
+            ? translateUI('已压缩上下文，完整历史已保留')
+            : translateUI('没有新的内容需要压缩'),
+        )
+      if (text.trim().toLowerCase() === '/compact') type('')
+    } catch (e) {
+      flash(e.message)
+    }
+  }
   async function send(content = text, review = false, steer = false) {
-    if (active === 'agy' && /^\/usage$/i.test(content.trim()))
+    if (content.trim().toLowerCase() === '/compact') return compress()
+    if (['agy', 'muse'].includes(active) && /^\/usage$/i.test(content.trim()))
       return showQuota(true)
     if (
       pending &&
@@ -1216,7 +1371,8 @@ function App() {
       return flash(translateUI('对话已变化，请重新交接'))
     }
     if (chat?.busy && content.trim() && !sending) {
-      if (selectedKey) return flash(tr('请等待当前任务完成后再发送密钥引用'))
+      if (selectedKey)
+        return flash(translateUI('请等待当前任务完成后再发送密钥引用'))
       if (files.length)
         return flash(translateUI('请等待当前任务完成后发送附件'))
       wait(true)
@@ -1254,6 +1410,7 @@ function App() {
         ),
       )
       const r = await api('send', {
+        vaultRef: !review && content === text ? selectedKey : undefined,
         id: chat?.id,
         path: cwd,
         agent: active,
@@ -1263,7 +1420,6 @@ function App() {
         effort,
         review,
         plan: plan && !review,
-        vaultRef: !review && content === text ? selectedKey : undefined,
         reviewer: reviewerKey,
         text: content,
         files: payload,
@@ -1275,8 +1431,8 @@ function App() {
       draftsRef.current.delete(id || cwd)
       history.replaceState(null, '', '#chat/' + r.id)
       select(r.id)
-      type('')
       chooseKey(null)
+      type('')
       attach([])
       stick(true)
     } catch (e) {
@@ -1400,7 +1556,7 @@ function App() {
       ) : (
         <ShieldCheck />
       )}
-      {active !== 'codex' && mode === 'read'
+      {!['codex', 'muse'].includes(active) && mode === 'read'
         ? translateUI('计划模式')
         : modes[mode]}
       <ChevronDown />
@@ -1408,7 +1564,9 @@ function App() {
     Object.keys(modes).map((k) =>
       option(
         k,
-        k === 'read' && active !== 'codex' ? translateUI('计划模式') : modes[k],
+        k === 'read' && !['codex', 'muse'].includes(active)
+          ? translateUI('计划模式')
+          : modes[k],
         mode === k,
         () => permission(k),
       ),
@@ -1649,18 +1807,33 @@ function App() {
               onClick={() => travel(true)}
             />
           </div>
-          <button
-            className="headtitle"
-            onClick={() => {
-              if (chat) {
-                rename(chat.title)
-                show('edit' + chat.id)
-              } else open('projects')
-            }}
-          >
-            <span className="clip">{chat?.title || translateUI('新对话')}</span>
-            {chat && <ChevronDown />}
-          </button>
+          {roomView ? (
+            <div className="team-title">
+              {translateUI('智能体团队')}
+              <ChevronRight size={15} />
+              <span>
+                {roomView === 'new'
+                  ? translateUI('新建房间')
+                  : translateUI('群聊房间')}
+              </span>
+              <small className="clip">{name(cwd || '')}</small>
+            </div>
+          ) : (
+            <button
+              className="headtitle"
+              onClick={() => {
+                if (chat) {
+                  rename(chat.title)
+                  show('edit' + chat.id)
+                } else open('projects')
+              }}
+            >
+              <span className="clip">
+                {chat?.title || translateUI('新对话')}
+              </span>
+              {chat && <ChevronDown />}
+            </button>
+          )}
           <div className="end" />
           {!online && <small>{translateUI('正在连接…')}</small>}
           <div className="tools">
@@ -1699,499 +1872,544 @@ function App() {
             onClick={() => pane(tab ? '' : 'files')}
           />
         </header>
-        {tabs.filter((t) => chats.some((c) => c.id === t && !c.archive))
-          .length > 1 && (
-          <div className="tabstrip">
-            {tabs.map((t) => {
-              const c = present.find((v) => v.id === t)
-              return (
-                c && (
-                  <div key={t} className={id === t ? 'selected' : ''}>
-                    <button className="clip" onClick={() => go(c)}>
-                      {c.title}
-                    </button>
-                    <button
-                      title={translateUI('关闭标签页')}
-                      onClick={() => {
-                        const a = tabs.filter((v) => v !== t)
-                        setTabs(a)
-                        if (t === id) go(chats.find((v) => v.id === a.at(-1)))
-                      }}
-                    >
-                      ×
-                    </button>
-                  </div>
-                )
-              )
-            })}
-            <button onClick={() => go(null)}>＋</button>
-          </div>
-        )}
-        <div className="body">
-          <main
-            className={chat ? 'conversation' : 'welcome'}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault()
-              addFiles(e.dataTransfer.files)
-            }}
-          >
-            {chat ? (
-              <div
-                className="log"
-                ref={log}
-                onScroll={(e) => {
-                  const a = e.target
-                  follow.current =
-                    a.scrollHeight - a.scrollTop - a.clientHeight < 90
-                  stick(follow.current)
-                }}
-              >
-                <article>
-                  {chat.messages.map((m, i) => (
-                    <Message
-                      key={m.id || i}
-                      m={m}
-                      cwd={cwd}
-                      revise={
-                        m.turnId &&
-                        chat.agent === 'codex' &&
-                        (!m.agent || m.agent === 'codex') &&
-                        !busy &&
-                        chat.native
-                          ? () => fork(chat, m)
-                          : null
-                      }
-                      retry={
-                        m === tail && m.type === 'error' && !busy
-                          ? () =>
-                              send(
-                                chat.messages.findLast((x) => x.type === 'user')
-                                  ?.text || translateUI('重试'),
-                              )
-                          : null
-                      }
-                    />
-                  ))}
-                  {busy && !chat.request && (
-                    <div className="working">
-                      <LoaderCircle className="spin" />
-                      {translateUI('正在处理')}
-                    </div>
-                  )}
-                </article>
-              </div>
-            ) : (
-              <div className="headline">
-                <h1>{translateUI('想做点什么？')}</h1>
-              </div>
-            )}
-            <div className="composerWrap">
-              {pending && (
-                <div className="queue">
-                  <ArrowRight />
-                  {pending.mode === 'full'
-                    ? translateUI('完全交接给')
-                    : translateUI('交接给')}{' '}
-                  {agents[pending.to]}
-                  <div className="end" />
-                  <button onClick={() => choose(pending.to)}>
-                    {translateUI('编辑交接内容')}
-                  </button>
-                  <button onClick={() => stage(null)}>
-                    {translateUI('取消')}
-                  </button>
-                </div>
-              )}
-              {chat?.queue?.map((v, i) => (
-                <div className="queue" key={v.key}>
-                  <History />
-                  <span className="clip">{v.text}</span>
-                  <div className="end" />
-                  {i > 0 && (
-                    <Icon
-                      title={translateUI('向上移动')}
-                      icon={ArrowUp}
-                      onClick={() =>
-                        post('queue', { id, key: v.key, op: 'up' })
-                      }
-                    />
-                  )}
-                  <Icon
-                    title={translateUI('编辑排队消息')}
-                    icon={Pencil}
-                    disabled={!!text}
-                    onClick={async () => {
-                      if (await post('queue', { id, key: v.key, op: 'remove' }))
-                        type(v.text)
-                    }}
-                  />
-                  <Icon
-                    title={translateUI('取消排队')}
-                    icon={X}
-                    onClick={() =>
-                      post('queue', { id, key: v.key, op: 'remove' })
-                    }
-                  />
-                </div>
-              ))}
-              {plan && (
-                <div className="queue">
-                  <Layers />
-                  {translateUI('计划模式')}
-                  <div className="end" />
-                  {chat && !busy && (
-                    <button
-                      onClick={() => {
-                        planning(false)
-                        type(translateUI('请按上述计划开始执行。'))
-                      }}
-                    >
-                      {translateUI('执行计划')}
-                    </button>
-                  )}
-                  <Icon
-                    icon={X}
-                    title={translateUI('关闭计划模式')}
-                    onClick={() => planning(false)}
-                  />
-                </div>
-              )}
-              {chat && !bottom && (
-                <button
-                  className="down"
-                  onClick={() =>
-                    (log.current.scrollTop = log.current.scrollHeight)
-                  }
-                >
-                  <ArrowDown />
-                </button>
-              )}
-              {chat?.request && (
-                <Approval key={chat.request.id} chat={chat} post={post} />
-              )}
-              {ready === false && (
-                <button className="warning" onClick={() => show('account')}>
-                  <Unplug />
-                  {agents[active]} · {translateUI('尚未登录，点击连接')}
-                  <ArrowUpRight />
-                </button>
-              )}
-              <div className="composer">
-                {selectedKey && (
-                  <div className="attachments">
-                    <button
-                      title={tr('移除密钥引用')}
-                      onClick={() => chooseKey(null)}
-                    >
-                      <KeyRound />
-                      <span className="clip">
-                        {selectedKey.alias} · {vaultLabel(selectedKey.action)} ·{' '}
-                        {selectedKey.scope === 'session'
-                          ? tr('当前会话')
-                          : tr('仅本轮')}
-                      </span>
-                      <X />
-                    </button>
-                  </div>
-                )}
-                {!!files.length && (
-                  <div className="attachments">
-                    {files.map((f, i) => (
-                      <button
-                        key={i}
-                        onClick={() => attach(files.filter((_, j) => j !== i))}
-                      >
-                        <FileText />
-                        {f.name}
-                        <X />
+        {!roomView &&
+          tabs.filter((t) => chats.some((c) => c.id === t && !c.archive))
+            .length > 1 && (
+            <div className="tabstrip">
+              {tabs.map((t) => {
+                const c = present.find((v) => v.id === t)
+                return (
+                  c && (
+                    <div key={t} className={id === t ? 'selected' : ''}>
+                      <button className="clip" onClick={() => go(c)}>
+                        {c.title}
                       </button>
-                    ))}
-                  </div>
-                )}
-                {!!visible && (
-                  <div className="popup suggestions">
-                    {suggestions.map((v, i) => (
                       <button
-                        key={v.path || v.name}
-                        className={i === cursor ? 'selected' : ''}
-                        onMouseDown={(e) => {
-                          e.preventDefault()
-                          insertSkill(v, true)
+                        title={translateUI('关闭标签页')}
+                        onClick={() => {
+                          const a = tabs.filter((v) => v !== t)
+                          setTabs(a)
+                          if (t === id) go(chats.find((v) => v.id === a.at(-1)))
                         }}
                       >
-                        <Command />
-                        {token[0]}
-                        {v.name}
-                        <span className="clip">{v.description}</span>
+                        ×
                       </button>
+                    </div>
+                  )
+                )
+              })}
+              <button onClick={() => go(null)}>＋</button>
+            </div>
+          )}
+        <div className="body">
+          {roomView ? (
+            (cwd || roomView === 'new') && (
+              <Rooms
+                key={roomView}
+                path={cwd}
+                auth={auth}
+                selected={roomView}
+                draftsRef={roomDrafts}
+                choose={visitRoom}
+                cancel={() => go(null)}
+                Approval={Approval}
+                Reply={Reply}
+              />
+            )
+          ) : (
+            <main
+              className={chat ? 'conversation' : 'welcome'}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                addFiles(e.dataTransfer.files)
+              }}
+            >
+              {chat ? (
+                <div
+                  className="log"
+                  ref={log}
+                  onScroll={(e) => {
+                    const a = e.target
+                    follow.current =
+                      a.scrollHeight - a.scrollTop - a.clientHeight < 90
+                    stick(follow.current)
+                  }}
+                >
+                  <article>
+                    {chat.messages.map((m, i) => (
+                      <Message
+                        key={m.id || i}
+                        m={m}
+                        cwd={cwd}
+                        revise={
+                          m.turnId &&
+                          chat.agent === 'codex' &&
+                          (!m.agent || m.agent === 'codex') &&
+                          !busy &&
+                          chat.native
+                            ? () => fork(chat, m)
+                            : null
+                        }
+                        retry={
+                          m === tail && m.type === 'error' && !busy
+                            ? () =>
+                                send(
+                                  chat.messages.findLast(
+                                    (x) => x.type === 'user',
+                                  )?.text || translateUI('重试'),
+                                )
+                            : null
+                        }
+                      />
                     ))}
+                    {busy && !chat.request && (
+                      <div className="working">
+                        <LoaderCircle className="spin" />
+                        {translateUI('正在处理')}
+                      </div>
+                    )}
+                  </article>
+                </div>
+              ) : (
+                <div className="headline">
+                  <h1>{translateUI('想做点什么？')}</h1>
+                </div>
+              )}
+              <div className="composerWrap">
+                {pending && (
+                  <div className="queue">
+                    <ArrowRight />
+                    {pending.mode === 'full'
+                      ? translateUI('完全交接给')
+                      : translateUI('交接给')}{' '}
+                    {agents[pending.to]}
+                    <div className="end" />
+                    <button onClick={() => choose(pending.to)}>
+                      {translateUI('编辑交接内容')}
+                    </button>
+                    <button onClick={() => stage(null)}>
+                      {translateUI('取消')}
+                    </button>
                   </div>
                 )}
-                <textarea
-                  ref={input}
-                  rows={1}
-                  placeholder={
-                    chat
-                      ? translateUI('继续对话，@ 引用文件，/ 查看命令')
-                      : translateUI('向 ') +
-                        agents[active] +
-                        translateUI(' 描述任务，@ 引用文件，/ 查看命令')
-                  }
-                  value={text}
-                  onChange={(e) => {
-                    move(0)
-                    open('')
-                    type(e.target.value)
-                  }}
-                  onPaste={(e) => {
-                    if (e.clipboardData.files.length) {
-                      e.preventDefault()
-                      addFiles(e.clipboardData.files)
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.nativeEvent.isComposing || e.keyCode === 229) return
-                    if (visible && !e.shiftKey) {
-                      if (e.key === 'Escape') {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        open('dismiss')
-                        return
-                      }
-                      if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
-                        e.preventDefault()
-                        move(
-                          (cursor +
-                            suggestions.length +
-                            (e.key === 'ArrowDown' ? 1 : -1)) %
-                            suggestions.length,
+                {chat?.queue?.map((v, i) => (
+                  <div className="queue" key={v.key}>
+                    <History />
+                    <span className="clip">{v.text}</span>
+                    <div className="end" />
+                    {i > 0 && (
+                      <Icon
+                        title={translateUI('向上移动')}
+                        icon={ArrowUp}
+                        onClick={() =>
+                          post('queue', { id, key: v.key, op: 'up' })
+                        }
+                      />
+                    )}
+                    <Icon
+                      title={translateUI('编辑排队消息')}
+                      icon={Pencil}
+                      disabled={!!text}
+                      onClick={async () => {
+                        if (
+                          await post('queue', { id, key: v.key, op: 'remove' })
                         )
-                        return
+                          type(v.text)
+                      }}
+                    />
+                    <Icon
+                      title={translateUI('取消排队')}
+                      icon={X}
+                      onClick={() =>
+                        post('queue', { id, key: v.key, op: 'remove' })
                       }
-                      if (['Enter', 'Tab'].includes(e.key)) {
-                        e.preventDefault()
-                        insertSkill(suggestions[cursor] || suggestions[0], true)
-                        return
-                      }
-                    }
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault()
-                      send(
-                        text,
-                        false,
-                        !!chat?.busy &&
-                          active === 'codex' &&
-                          (e.ctrlKey || e.metaKey),
-                      )
-                    }
-                    if (e.key === 'Tab' && e.shiftKey) {
-                      e.preventDefault()
-                      planning(!plan)
-                    }
-                    if (e.key === 'ArrowUp' && !text && chat) {
-                      e.preventDefault()
-                      type(
-                        chat.messages.findLast((v) => v.type === 'user')
-                          ?.text || '',
-                      )
-                    }
-                  }}
-                />
-                <input
-                  hidden
-                  type="file"
-                  multiple
-                  ref={upload}
-                  onChange={(e) => {
-                    addFiles(e.target.files)
-                    e.target.value = ''
-                  }}
-                />
-                <div className="composebar">
-                  {picker(
-                    'add',
-                    <Plus aria-label={translateUI('附件')} />,
-                    <>
+                    />
+                  </div>
+                ))}
+                {plan && (
+                  <div className="queue">
+                    <Layers />
+                    {translateUI('计划模式')}
+                    <div className="end" />
+                    {chat && !busy && (
                       <button
                         onClick={() => {
-                          upload.current.click()
-                          open('')
+                          planning(false)
+                          type(translateUI('请按上述计划开始执行。'))
                         }}
                       >
-                        <Paperclip />
-                        {translateUI('添加照片和文件')}
+                        {translateUI('执行计划')}
                       </button>
-                      <button onClick={() => show('vaultPicker')}>
+                    )}
+                    <Icon
+                      icon={X}
+                      title={translateUI('关闭计划模式')}
+                      onClick={() => planning(false)}
+                    />
+                  </div>
+                )}
+                {chat && !bottom && (
+                  <button
+                    className="down"
+                    onClick={() =>
+                      (log.current.scrollTop = log.current.scrollHeight)
+                    }
+                  >
+                    <ArrowDown />
+                  </button>
+                )}
+                {chat?.request && (
+                  <Approval key={chat.request.id} chat={chat} post={post} />
+                )}
+                {ready === false && (
+                  <button
+                    className="warning"
+                    onClick={() =>
+                      show(active === 'muse' ? 'musePair' : 'account')
+                    }
+                  >
+                    <Unplug />
+                    {agents[active]}{' '}
+                    {active === 'muse'
+                      ? translateUI('尚未连接，点击配对')
+                      : translateUI('尚未登录，点击连接')}
+                    <ArrowUpRight />
+                  </button>
+                )}
+                <div className="composer">
+                  {selectedKey && (
+                    <div className="attachments">
+                      <button
+                        title={translateUI('移除密钥引用')}
+                        onClick={() => chooseKey(null)}
+                      >
                         <KeyRound />
-                        {tr('选择密钥')}
+                        <span className="clip">
+                          {selectedKey.alias} · {selectedKey.action} ·{' '}
+                          {selectedKey.scope === 'session'
+                            ? translateUI('当前会话')
+                            : translateUI('仅本轮')}
+                        </span>
+                        <X />
                       </button>
-                      <button onClick={() => show('skills')}>
-                        <LayoutGrid />
-                        {translateUI('技能')}
-                      </button>
-                      <button onClick={() => show('review')}>
-                        <GitCompare />
-                        {translateUI('代码审查')}
-                      </button>
-                      <button onClick={() => pane('files')}>
-                        <FileText />
-                        {translateUI('引用项目文件')}
-                      </button>
-                      <button onClick={() => show('folder')}>
-                        <FolderPlus />
-                        {translateUI('打开其他项目')}
-                      </button>
-                    </>,
+                    </div>
                   )}
-                  {picker(
-                    'provider',
-                    <>
-                      <MainIcon />
-                      {agents[active]}
-                      <ChevronDown />
-                    </>,
-                    <>
-                      {Object.entries(agents).map(([k, v]) =>
-                        option(k, v, active === k, () => choose(k)),
-                      )}
-                      <hr />
-                      <small>
-                        {chat
-                          ? translateUI('在当前聊天中交接，发送前可编辑上下文')
-                          : translateUI('通过服务器上的 CLI 运行')}
-                      </small>
-                    </>,
+                  {!!files.length && (
+                    <div className="attachments">
+                      {files.map((f, i) => (
+                        <button
+                          key={i}
+                          onClick={() =>
+                            attach(files.filter((_, j) => j !== i))
+                          }
+                        >
+                          <FileText />
+                          {f.name}
+                          <X />
+                        </button>
+                      ))}
+                    </div>
                   )}
-                  <div className="end" />
-                  {picker(
-                    'models',
-                    <>
-                      {model?.label || translateUI('选择模型')}
-                      <ChevronDown />
-                    </>,
-                    <>
-                      <small>{translateUI('模型')}</small>
-                      {models.map((v) =>
-                        option(v.id, v.label, model?.id === v.id, () =>
-                          settings({
-                            ...prefs,
-                            [active]: { model: v.id, effort },
-                          }),
-                        ),
-                      )}
-                    </>,
+                  {!!visible && (
+                    <div className="popup suggestions">
+                      {suggestions.map((v, i) => (
+                        <button
+                          key={v.path || v.name}
+                          className={i === cursor ? 'selected' : ''}
+                          onMouseDown={(e) => {
+                            e.preventDefault()
+                            insertSkill(v, true)
+                          }}
+                        >
+                          <Command />
+                          {token[0]}
+                          {v.name}
+                          <span className="clip">{v.description}</span>
+                        </button>
+                      ))}
+                    </div>
                   )}
-                  {(active !== 'agy' || model?.levels.length > 1) &&
-                    picker(
-                      'effort',
+                  <textarea
+                    ref={input}
+                    rows={1}
+                    placeholder={
+                      chat
+                        ? translateUI('继续对话，@ 引用文件，/ 查看命令')
+                        : translateUI('向 ') +
+                          agents[active] +
+                          translateUI(' 描述任务，@ 引用文件，/ 查看命令')
+                    }
+                    value={text}
+                    onChange={(e) => {
+                      move(0)
+                      open('')
+                      type(e.target.value)
+                    }}
+                    onPaste={(e) => {
+                      if (e.clipboardData.files.length) {
+                        e.preventDefault()
+                        addFiles(e.clipboardData.files)
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                      if (visible && !e.shiftKey) {
+                        if (e.key === 'Escape') {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          open('dismiss')
+                          return
+                        }
+                        if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+                          e.preventDefault()
+                          move(
+                            (cursor +
+                              suggestions.length +
+                              (e.key === 'ArrowDown' ? 1 : -1)) %
+                              suggestions.length,
+                          )
+                          return
+                        }
+                        if (['Enter', 'Tab'].includes(e.key)) {
+                          e.preventDefault()
+                          insertSkill(
+                            suggestions[cursor] || suggestions[0],
+                            true,
+                          )
+                          return
+                        }
+                      }
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault()
+                        send(
+                          text,
+                          false,
+                          !!chat?.busy &&
+                            active === 'codex' &&
+                            (e.ctrlKey || e.metaKey),
+                        )
+                      }
+                      if (e.key === 'Tab' && e.shiftKey) {
+                        e.preventDefault()
+                        planning(!plan)
+                      }
+                      if (e.key === 'ArrowUp' && !text && chat) {
+                        e.preventDefault()
+                        type(
+                          chat.messages.findLast((v) => v.type === 'user')
+                            ?.text || '',
+                        )
+                      }
+                    }}
+                  />
+                  <input
+                    hidden
+                    type="file"
+                    multiple
+                    ref={upload}
+                    onChange={(e) => {
+                      addFiles(e.target.files)
+                      e.target.value = ''
+                    }}
+                  />
+                  <div className="composebar">
+                    {picker(
+                      'add',
+                      <Plus aria-label={translateUI('附件')} />,
                       <>
-                        <span>{levels[effort] || effort}</span>
+                        <button
+                          onClick={() => {
+                            upload.current.click()
+                            open('')
+                          }}
+                        >
+                          <Paperclip />
+                          {translateUI('添加照片和文件')}
+                        </button>
+                        {active !== 'muse' && (
+                          <button onClick={() => show('vaultPicker')}>
+                            <KeyRound />
+                            {translateUI('选择密钥')}
+                          </button>
+                        )}
+                        <button onClick={() => show('skills')}>
+                          <LayoutGrid />
+                          {translateUI('技能')}
+                        </button>
+                        <button onClick={() => show('review')}>
+                          <GitCompare />
+                          {translateUI('代码审查')}
+                        </button>
+                        <button onClick={() => pane('files')}>
+                          <FileText />
+                          {translateUI('引用项目文件')}
+                        </button>
+                        <button onClick={() => show('folder')}>
+                          <FolderPlus />
+                          {translateUI('打开其他项目')}
+                        </button>
+                      </>,
+                    )}
+                    {picker(
+                      'provider',
+                      <>
+                        <MainIcon />
+                        {agents[active]}
                         <ChevronDown />
                       </>,
                       <>
-                        <small>{translateUI('推理强度')}</small>
-                        {model?.levels.map((v) =>
-                          option(v, levels[v] || v, v === effort, () =>
+                        {Object.entries(agents).map(([k, v]) =>
+                          option(k, v, active === k, () => choose(k)),
+                        )}
+                        <hr />
+                        <small>
+                          {chat
+                            ? translateUI(
+                                '在当前聊天中交接，发送前可编辑上下文',
+                              )
+                            : translateUI('通过服务器上的 CLI 运行')}
+                        </small>
+                      </>,
+                    )}
+                    <div className="end" />
+                    {picker(
+                      'models',
+                      <>
+                        {model?.label || translateUI('选择模型')}
+                        <ChevronDown />
+                      </>,
+                      <>
+                        <small>{translateUI('模型')}</small>
+                        {models.map((v) =>
+                          option(v.id, v.label, model?.id === v.id, () =>
                             settings({
                               ...prefs,
-                              [active]: { model: model.id, effort: v },
+                              [active]: { model: v.id, effort },
                             }),
                           ),
                         )}
                       </>,
                     )}
-                  {chat?.busy && text.trim() && (
-                    <>
-                      <button onClick={() => send()}>
-                        {translateUI('排队')}
-                      </button>
-                      {active === 'codex' && (
-                        <button onClick={() => send(text, false, true)}>
-                          {translateUI('引导')}
-                        </button>
+                    {(!['agy', 'muse'].includes(active) ||
+                      model?.levels.length > 1) &&
+                      picker(
+                        'effort',
+                        <>
+                          <span>{levels[effort] || effort}</span>
+                          <ChevronDown />
+                        </>,
+                        <>
+                          <small>{translateUI('推理强度')}</small>
+                          {model?.levels.map((v) =>
+                            option(v, levels[v] || v, v === effort, () =>
+                              settings({
+                                ...prefs,
+                                [active]: { model: model.id, effort: v },
+                              }),
+                            ),
+                          )}
+                        </>,
                       )}
+                    {chat?.busy && text.trim() && (
+                      <>
+                        <button onClick={() => send()}>
+                          {translateUI('排队')}
+                        </button>
+                        {active === 'codex' && (
+                          <button onClick={() => send(text, false, true)}>
+                            {translateUI('引导')}
+                          </button>
+                        )}
+                      </>
+                    )}
+                    <button
+                      title={
+                        chat?.busy
+                          ? translateUI('停止生成')
+                          : translateUI('发送')
+                      }
+                      aria-label={
+                        chat?.busy
+                          ? translateUI('停止生成')
+                          : translateUI('发送')
+                      }
+                      className="send"
+                      disabled={
+                        !online ||
+                        sending ||
+                        (!chat?.busy && !text.trim() && !files.length)
+                      }
+                      onClick={() =>
+                        chat?.busy ? post('stop', { id }) : send()
+                      }
+                    >
+                      {chat?.busy ? (
+                        <Square fill="currentColor" size={12} />
+                      ) : (
+                        <ArrowUp size={19} />
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <div className="below">
+                  {!chat ? (
+                    projectSelect
+                  ) : (
+                    <span title={cwd}>
+                      <Folder />
+                      {name(cwd)}
+                    </span>
+                  )}
+                  <Icon
+                    icon={Layers}
+                    title={translateUI('计划模式 ⇧ Tab')}
+                    active={plan}
+                    onClick={() => planning(!plan)}
+                  />
+                  {active === 'muse' ? (
+                    <small>{translateUI('仅对话 · 无本机权限')}</small>
+                  ) : (
+                    <>
+                      {modeSelect}
+                      {reviewSelect}
                     </>
                   )}
-                  <button
-                    title={
-                      chat?.busy ? translateUI('停止生成') : translateUI('发送')
-                    }
-                    aria-label={
-                      chat?.busy ? translateUI('停止生成') : translateUI('发送')
-                    }
-                    className="send"
-                    disabled={
-                      !online ||
-                      sending ||
-                      (!chat?.busy && !text.trim() && !files.length)
-                    }
-                    onClick={() => (chat?.busy ? post('stop', { id }) : send())}
-                  >
-                    {chat?.busy ? (
-                      <Square fill="currentColor" size={12} />
-                    ) : (
-                      <ArrowUp size={19} />
-                    )}
-                  </button>
+                  <div className="end" />
+                  {chat && (
+                    <ContextMeter
+                      value={chat}
+                      disabled={
+                        !!(busy || pending || chat.fork || chat.queue?.length)
+                      }
+                      onChange={compress}
+                    />
+                  )}
+                  <span className="host">
+                    <Monitor />
+                    {translateUI('本地主机')}
+                  </span>
                 </div>
               </div>
-              <div className="below">
-                {!chat ? (
-                  projectSelect
-                ) : (
-                  <span title={cwd}>
-                    <Folder />
-                    {name(cwd)}
-                  </span>
-                )}
-                <Icon
-                  icon={Layers}
-                  title={translateUI('计划模式 ⇧ Tab')}
-                  active={plan}
-                  onClick={() => planning(!plan)}
-                />
-                {modeSelect}
-                {reviewSelect}
-                <div className="end" />
-                {chat?.usage > 0 && (
-                  <small
-                    title={
-                      translateUI('上下文已使用 ') +
-                      chat.usage +
-                      ' / ' +
-                      (chat.context || translateUI('未知'))
-                    }
-                  >
-                    {chat.context
-                      ? Math.round((100 * chat.usage) / chat.context) + '%'
-                      : (chat.usage / 1000).toFixed(1) + 'k'}
-                  </small>
-                )}
-                <span className="host">
-                  <Monitor />
-                  {translateUI('本地主机')}
-                </span>
-              </div>
-            </div>
-            {!chat && (
-              <div className="hints">
-                {hints.map(([title, t, I]) => (
-                  <button
-                    key={title}
-                    onClick={() => {
-                      if (I === GitBranch) return show('review')
-                      type(t)
-                      input.current.focus()
-                    }}
-                  >
-                    <I />
-                    {title}
-                  </button>
-                ))}
-              </div>
-            )}
-          </main>
+              {!chat && (
+                <div className="hints">
+                  {hints.map(([title, t, I]) => (
+                    <button
+                      key={title}
+                      onClick={() => {
+                        if (I === GitBranch) return show('review')
+                        type(t)
+                        input.current.focus()
+                      }}
+                    >
+                      <I />
+                      {title}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </main>
+          )}
           {panes.map((k) => (
             <section hidden={tab !== k} key={k + cwd} className="panel">
               <i className="grip panelGrip" onPointerDown={drag} />
@@ -2283,15 +2501,6 @@ function App() {
               pane('browser')
             }}
           />
-          {modal === 'teams' && (
-            <Teams
-              Approval={Approval}
-              key={cwd}
-              path={cwd}
-              auth={auth}
-              zh={language === 'zh'}
-            />
-          )}
           {modal === 'vaultPicker' && (
             <VaultPicker
               path={cwd}
@@ -2346,7 +2555,11 @@ function App() {
                         mode,
                         text:
                           mode === 'full'
-                            ? fullHandoff(chat)
+                            ? (chat.digest?.text
+                                ? translateUI('历史摘要（仅供参考）\n') +
+                                  chat.digest.text +
+                                  '\n\n'
+                                : '') + fullHandoff(chat)
                             : mode === 'empty'
                               ? ''
                               : handoffText(
@@ -2389,17 +2602,25 @@ function App() {
                   )}
                 </p>
               )}
-              <p>
-                {translateUI('发送下一条消息时，')}
-                {agents[preview.to]}
-                {translateUI(
-                  '会收到上面的内容、项目 MEMORY.md 和本次消息及附件。历史附件',
-                )}
-                {preview.mode === 'full'
-                  ? translateUI('只提供文件引用')
-                  : translateUI('不会自动附加')}
-                {translateUI('，助手可按权限读取项目文件。')}
-              </p>
+              {preview.to === 'muse' ? (
+                <p>
+                  {translateUI(
+                    'Muse AI 会收到上方确认交接的内容和本次消息，不会自动读取项目记忆或本机文件。',
+                  )}
+                </p>
+              ) : (
+                <p>
+                  {translateUI('发送下一条消息时，')}
+                  {agents[preview.to]}
+                  {translateUI(
+                    '会收到上面的内容、项目 MEMORY.md 和本次消息及附件。历史附件',
+                  )}
+                  {preview.mode === 'full'
+                    ? translateUI('只提供文件引用')
+                    : translateUI('不会自动附加')}
+                  {translateUI('，助手可按权限读取项目文件。')}
+                </p>
+              )}
               {!auth[preview.to] && (
                 <p>{translateUI('该助手尚未登录，可先准备交接。')}</p>
               )}
@@ -2694,6 +2915,13 @@ function App() {
                 onChange={(e) => search(e.target.value)}
               />
               <div className="browse">
+                {modal === 'archive' && (
+                  <ArchivedRooms
+                    data={directory}
+                    query={query}
+                    manage={manageRoom}
+                  />
+                )}
                 {chats
                   .filter(
                     (c) =>
@@ -2738,7 +2966,9 @@ function App() {
                   '将永久清空 LZ12 项目列表中所有项目的共享记忆文件，共',
                 )}{' '}
                 {memories.files.length}
-                {translateUI('个。此操作无法撤销。')}
+                {translateUI(
+                  '个。同时清除所有对话与群聊的自动摘要，并重置本地会话上下文。此操作无法撤销。',
+                )}
               </p>
               <div
                 style={{
@@ -2786,6 +3016,7 @@ function App() {
               </div>
             </>
           )}
+          {modal === 'musePair' && <MusePair refresh={refresh} />}
           {modal === 'agyUsage' && (
             <>
               <div className="inline">
@@ -2889,16 +3120,31 @@ function App() {
                 <div className="auth" key={k}>
                   {v}
                   <small className="end">
-                    {k === 'agy' && auth.agyInstalled === false
-                      ? 'agy · ' + translateUI('未安装')
-                      : auth[k]
+                    {k === 'muse'
+                      ? auth.muse
                         ? translateUI('已连接')
-                        : translateUI('未登录')}
+                        : !auth.museInstalled
+                          ? translateUI('服务离线')
+                          : auth.musePaired
+                            ? translateUI('等待连接')
+                            : translateUI('未配对')
+                      : k === 'agy' && auth.agyInstalled === false
+                        ? 'agy · ' + translateUI('未安装')
+                        : auth[k]
+                          ? translateUI('已连接')
+                          : translateUI('未登录')}
                   </small>
+                  {k === 'muse' && (
+                    <button onClick={() => show('musePair')}>
+                      {auth.musePaired
+                        ? translateUI('管理配对')
+                        : translateUI('连接 Muse AI')}
+                    </button>
+                  )}
                   {k === 'agy' && auth[k] && (
                     <button onClick={() => showQuota()}>/usage</button>
                   )}
-                  {!auth[k] && (
+                  {!auth[k] && k !== 'muse' && (
                     <button
                       className="primary"
                       onClick={() =>
@@ -2927,8 +3173,7 @@ function App() {
                 onClick={async () => {
                   const r = await post('memoryPreview', {})
                   if (!r) return
-                  if (!r.files.length)
-                    return flash(translateUI('所有项目的共享记忆均为空'))
+
                   setMemories(r)
                   show('clearMemory')
                 }}

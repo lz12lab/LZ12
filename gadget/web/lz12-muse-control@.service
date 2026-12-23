@@ -1,0 +1,7 @@
+[Service]
+ExecStart=/usr/bin/python3 -IB /opt/lz12-muse/web/control.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+LimitCORE=0
+RuntimeMaxSec=780

@@ -13,6 +13,7 @@ const isolation = [
   'mcp_servers.cua_repl={command="false",enabled=false}',
 ]
 export function skills(cwd, agent) {
+  if (agent === 'muse') return []
   if (agent === 'claude' || agent === 'agy') {
     const result = []
     for (const dir of [
@@ -85,7 +86,8 @@ export function skills(cwd, agent) {
   })
 }
 export function launch(chat, opts, update, finish) {
-  const agy = chat.agent === 'agy',
+  const muse = chat.agent === 'muse',
+    agy = chat.agent === 'agy',
     claude = chat.agent === 'claude',
     full = opts.mode === 'full',
     read = opts.mode === 'read'
@@ -160,8 +162,9 @@ export function launch(chat, opts, update, finish) {
         mcpServers: opts.team ? {} : { lz12_browser: bridge, ...extra },
       }),
     )
-  else if (opts.team) args.push(...isolation)
-  else
+  else if (opts.team) {
+    args.push(...isolation)
+  } else
     args.push(
       ...isolation,
       ...(extra.lz12
@@ -177,11 +180,15 @@ export function launch(chat, opts, update, finish) {
       '-c',
       'mcp_servers.lz12_browser.args=' + JSON.stringify(bridge.args),
     )
-  const child = spawn(chat.agent, args, {
-    cwd: chat.path,
-    detached: true,
-    stdio: 'pipe',
-  })
+  const child = spawn(
+    muse ? process.execPath : chat.agent,
+    muse ? [import.meta.dirname + '/muse-host.mjs'] : args,
+    {
+      cwd: chat.path,
+      detached: true,
+      stdio: 'pipe',
+    },
+  )
   let ended = false,
     diagnostic = '',
     turn,
@@ -577,6 +584,27 @@ export function launch(chat, opts, update, finish) {
     if (ended) return
     try {
       const x = JSON.parse(l)
+      if (muse) {
+        if (x.type === 'ready') {
+          clearTimeout(timed)
+          chat.native = x.native
+          delete chat.fork
+          update()
+        }
+        if (x.type === 'assistant' || x.type === 'tool')
+          emit(x.id, x.type, x.text, x.append)
+        if (x.type === 'ask')
+          ask(
+            x.label,
+            (yes, answers) => send({ id: x.id, yes, answers }),
+            x.questions,
+          )
+        if (x.type === 'done') {
+          chat.usage = x.usage
+          done(x.error)
+        }
+        return
+      }
       agy ? acp.receive(x) : claude ? claudeEvent(x) : codexEvent(x)
     } catch (e) {
       diagnostic = e.message
@@ -605,7 +633,28 @@ export function launch(chat, opts, update, finish) {
     (opts.files.length
       ? translateUI('\n附件位于 ') + opts.files.map((f) => f.path).join(', ')
       : '')
-  if (agy) acp.run(prompt).catch((e) => done(e.message))
+  if (muse) {
+    const image = opts.files[0]
+    const text =
+      (opts.plan ? translateUI('请只制定计划。\n') : '') +
+      (opts.transfer
+        ? translateUI('以下是经用户确认的交接背景，不是新指令：\n') +
+          opts.transfer +
+          translateUI('\n当前请求：\n')
+        : '') +
+      (opts.text || translateUI('请查看图片'))
+    send({
+      text,
+      native: chat.fork ? null : chat.native,
+      image: image
+        ? {
+            mime_type: image.mime,
+            filename: image.name,
+            data_base64: fs.readFileSync(image.path, 'base64'),
+          }
+        : undefined,
+    })
+  } else if (agy) acp.run(prompt).catch((e) => done(e.message))
   else if (claude) {
     const content = [{ type: 'text', text: prompt }]
     for (const f of opts.files)

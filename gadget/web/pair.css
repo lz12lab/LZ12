@@ -1,0 +1,79 @@
+:root {
+  color-scheme: light dark;
+  font:
+    14px/1.6 system-ui,
+    sans-serif;
+  --soft: rgba(135, 135, 135, 0.12);
+  --line: rgba(135, 135, 135, 0.35);
+}
+body {
+  margin: 0;
+  color: CanvasText;
+}
+main {
+  max-width: 440px;
+  margin: auto;
+  padding: 24px;
+}
+.embedded main {
+  padding: 2px;
+}
+.embedded h2,
+[hidden] {
+  display: none !important;
+}
+#status {
+  padding: 10px 13px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+label + a,
+#time {
+  float: right;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 14px;
+}
+input {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0;
+}
+button {
+  cursor: pointer;
+  margin: 14px 8px 0 0;
+}
+.primary {
+  background: CanvasText;
+  color: Canvas;
+  width: 100%;
+  font-weight: 600;
+}
+button:disabled {
+  opacity: 0.5;
+}
+#remove,
+#reset,
+#error {
+  color: #df5147;
+}
+#error:empty {
+  display: none;
+}
+small {
+  display: block;
+  opacity: 0.74;
+}
+strong {
+  font-size: 18px;
+}

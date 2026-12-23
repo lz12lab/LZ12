@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Linux installer](install.sh) · [MIT](LICENSE) · [Releases](https://github.com/lz12lab/LZ12/releases)
 
-LZ12 is a self-hosted web workspace for **Codex CLI, Claude Code and Google Antigravity**. Start a task in one assistant, review what will be shared, and let another continue in the same folder and chat. The built-in vault lets you grant one credential action to a project chat and review its use in an audit log.
+LZ12 is a self-hosted web workspace for **Codex CLI, Claude Code, Google Antigravity and Muse AI**. Start a task in one assistant, review what will be shared, and let another continue in the same folder and chat. The built-in vault lets you grant one credential action to a project chat and review its use in an audit log.
 
 English is the default. Choose **Settings → Language → 简体中文** for Chinese. The preference stays in this browser.
 
@@ -11,13 +11,13 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.3.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.4.0/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.3.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.4.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -28,16 +28,30 @@ bash install.sh
 
 The installer checks prerequisites, installs a checksum-verified private Node.js 24 runtime under `~/.local/share/lz12/node`, builds from the lockfile, installs missing CLIs and downloads Playwright Chromium. It may request sudo for missing system packages. It never signs into your accounts. On a server it uses Xvfb when available, otherwise Chromium can run headless.
 
-### Agent teams
+### Agent rooms
 
-Open **Agent teams** in the sidebar. Pick a template or assign a lead and one to six workers. Choose Codex, Claude Code or Antigravity independently for each role. Sign in to every selected CLI first. The lead splits the goal into assignments, LZ12 dispatches them in parallel, and the lead reviews the reports. Each run has one delegation level. Only one team runs per project at a time.
+Open **Agent teams → New room**. Name the room, choose its working folder, and add assistants. Start with read-only access. A member with edit access writes directly to that folder. You can invite or remove members during a discussion, then archive, restore or delete the room.
 
-![Team setup with three providers and sample roles](docs/images/teams.png)
+[![A fictional trail app review with four agents and Team sync](docs/images/teams.png)](docs/images/teams.png)
 
-- The goal goes to all selected providers. The lead receives worker reports, up to 6,000 characters per worker. Avoid secrets. LZ12 does not attach ordinary chat history, vault grants or connector sessions. Local CLI settings and permissions still apply.
-- At a Git root with a commit, each worker gets a detached worktree based on HEAD. Uncommitted edits stay behind. Inspect the patch and apply it manually. Conflicts or a changed base require manual integration. Worktrees remain on disk for inspection. Other folders use shared read/plan mode. Worktrees and planning prompts offer no OS security boundary.
-- Pause suspends the local CLI process group. Remote requests may continue. Codex can accept live steering. Other instructions queue for the next turn. Token indicators show the latest usage reported by each CLI, not billable totals. A dash means unavailable.
-- Team history and worktrees live under `~/.local/state/lz12/teams` grouped by project path. Treat these local files as private. Saved role templates stay in this browser. Restarting LZ12 interrupts active runs.
+- Use **Open discussion** to let members respond in parallel, follow up or stay silent. Type `@` to direct a question. You can also choose a speaking order or one member when sync is off.
+- **Team sync** is off by default and saved separately per room. With Muse AI in the room, new messages sync with the corresponding Muse app conversation. Phone messages can start a new discussion and invoke members with **their existing permissions**, including file edits. Only enable this for a trusted device and folder. Other providers participate through LZ12, without mirroring to their standalone apps.
+- **Stop** ends local work and disables sync. Closing the page leaves the room running. Requests already sent to providers may still complete. Keep the call and time limits on to bound usage.
+- Save sensitive material outside shared folders. Participants receive recent messages and summaries. Room history and generated memory files live under `LZ12/Rooms/<room-id>/` in the project. Private runtime state lives under `~/.local/state/lz12/teams/`.
+
+### Context and handoffs
+
+Ordinary chats and rooms automatically compact at 70% of the reported context window or an estimated local budget (≈). Click the context meter or type `/compact` when idle. Toggle automatic compaction separately for each chat or room.
+
+LZ12 extracts goals, decisions, progress and possible tasks locally, then combines the summary with recent messages. No extra model call is needed. Check important details against the full history. Handoff previews include the summary unless you clear context. Review the preview before changing providers.
+
+### Muse AI (optional)
+
+The [Muse Gadget SDK](https://github.com/meta/muse-gadget-sdk) connects a nearby phone to a separate Linux bridge. Muse participates in chat and can exchange images. It receives selected handoffs and group context, without direct project, terminal, connector or vault access. A linked phone can still ask other members to act.
+
+On a dedicated Debian or Ubuntu system with systemd, Python 3.10+, Bluetooth LE and sudo, run the downloaded installer with `LZ12_INSTALL_MUSE=1 bash install.sh`. This installs the pinned SDK, a service account, a local socket, a privileged Bluetooth pairing helper and a web UI on loopback port 3004. It requires the default workspace port 3002. Sign out and back in or reboot to refresh group membership. For remote use, add `-L 3004:127.0.0.1:3004` to the SSH tunnel.
+
+In **Settings → Muse AI**, enter the SDK token only on the pairing page. Follow the phone prompts. Pairing may temporarily enable Bluetooth. Removing the local pairing does not erase cloud history. Remove the device and revoke its token in Muse as well.
 
 ### Google Antigravity
 
@@ -88,7 +102,7 @@ Choose the other assistant in the composer after the current task and queue fini
 | Full handoff | All stored chat entries, plans, recorded tool inputs, outputs and edits, up to 200,000 characters |
 | Clear context | No additional chat transcript |
 
-Each assistant keeps its own native session. Returning to an assistant can restore its previous context. All modes still use project memory and the current request. Attachments from previous turns are referenced by path in full handoffs. Review logs for secrets and check your model's context limit.
+Each assistant keeps its own native session. Returning to an assistant can restore its previous context. Coding assistants receive project memory and the current request. Muse AI receives the selected handoff and request. Attachments from previous turns are referenced by path in full handoffs. Review logs for secrets and check your model's context limit.
 
 ## Workspace tools
 
@@ -132,7 +146,7 @@ The vault listens on `127.0.0.1:3003` by default, one port above the workspace. 
 | `~/.local/state/lz12/` | Project index, trash, connector vault and local key |
 | `~/.local/share/lz12/` | Installer-managed app, optional runtime and CLI binaries |
 
-Opening a project can create these files. Check Git status before publishing any project, especially its root memory file. Native CLI sessions remain in their own stores. Chat deletion preserves edited exports, attachments and native CLI history. Clearing memory empties shared memory files only.
+Opening a project can create these files. Check Git status before publishing any project, especially its root memory file. Native CLI sessions remain in their own stores. Chat deletion preserves edited exports, attachments and native CLI history. Clearing memory resets project memory and local summaries while preserving history.
 
 Connector credentials are encrypted at rest. The key is stored under the same OS account, so protect the entire account and its backups. A full-access agent or shell can read that account's files. Requests, attachments and tool results can reach the selected AI provider or connected service. Use a separate OS account for sensitive work.
 
@@ -145,6 +159,7 @@ Set these variables when running the downloaded installer with Bash.
 | `LZ12_PORT` | `3002` | Pick a free loopback port |
 | `LZ12_SERVICE` | `1` | Set to `0` for foreground launch only |
 | `LZ12_INSTALL_CLI` | `1` | Set to `0` to manage all three CLIs yourself |
+| `LZ12_INSTALL_MUSE` | `0` | Set to `1` to install the optional Muse AI pairing service |
 | `LZ12_INSTALL_BROWSER` | `1` | Set to `0` to skip Chromium |
 | `LZ12_SOURCE_DIR` | Release tag | Install from a trusted local checkout |
 

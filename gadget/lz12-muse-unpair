@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /
+case "$*" in
+ "" ) word=UNPAIR; echo "Remove local pairing and SDK token only. Device identity remains." ;;
+ --reset ) word=RESET; echo "Remove local pairing, SDK token and local gadget identity." ;;
+ *) echo 'Usage: sudo lz12-muse-unpair [--reset]';exit 2;;
+esac
+echo 'LZ12 chats, backups, system logs and cloud data are unaffected. Remove the device in the Muse app and revoke its SDK token separately.'
+read -rp "Type $word to confirm: " reply
+[[ "$reply" == "$word" ]] || exit 1
+exec 9>/run/lz12-muse-pair.lock
+flock -n 9 || { echo 'Pairing in progress'; exit 1; }
+systemctl stop lz12-muse
+if [[ "$word" == RESET ]]; then
+ systemctl clean --what=state lz12-muse.service
+else
+ runuser -u lz12-muse -- env -i MUSEGADGET_STATE_DIR=/var/lib/lz12-muse /usr/bin/python3 -I -B -c 'import sys;sys.path.insert(0,"/opt/lz12-muse");from musegadget import config;config.forget_owner();(config.state_dir()/config.SDK_TOKEN_FILE).unlink(missing_ok=True)'
+fi
+systemctl start lz12-muse
+echo 'Local pairing removed.'

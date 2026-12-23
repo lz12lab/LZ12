@@ -1,0 +1,8 @@
+[Socket]
+ListenStream=/run/lz12-muse-control.sock
+SocketMode=0600
+SocketUser=lz12-muse
+Accept=yes
+MaxConnections=2
+[Install]
+WantedBy=sockets.target

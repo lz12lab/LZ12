@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Muse AI · LZ12</title
+  ><link rel="stylesheet" href="/pair.css" />
+  <main>
+    <h2>Muse AI</h2>
+    <div id="status" role="status">正在检查连接…</div>
+    <section id="setup" hidden>
+      <p>
+        用手机靠近 Ubuntu 服务器。在 Muse App 的 Settings → Devices → Developer
+        mode 中允许社区设备。
+      </p>
+      <label for="token">SDK 令牌</label
+      ><a
+        href="https://gadgets.muse.ai/settings/sdk-tokens"
+        target="_blank"
+        rel="noreferrer"
+        >获取令牌 ↗</a
+      >
+      <input
+        id="token"
+        type="password"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="mgst_…"
+        maxlength="100"
+      />
+      <small>配对期间临时开启蓝牙。配对成功后，令牌由服务器独立保存。</small>
+      <button id="start" class="primary">开始配对</button>
+    </section>
+    <section id="pending" hidden>
+      <div id="phone" hidden>
+        <p>
+          打开 Muse App → Settings → Devices → Add
+          Device，选择下方设备并在手机上确认。
+        </p>
+        <strong id="device"></strong><span id="time"></span>
+      </div>
+      <button id="cancel">取消配对</button>
+    </section>
+    <section id="manage" hidden>
+      <p>
+        解除配对会移除本地绑定和令牌。重置还会更换设备身份。聊天记录和云端数据会保留。请另在手机上移除设备，并在
+        <a
+          href="https://gadgets.muse.ai/settings/sdk-tokens"
+          target="_blank"
+          rel="noreferrer"
+          >Muse 官网</a
+        >
+        撤销旧令牌。
+      </p>
+      <div id="options">
+        <button id="unpair">解除配对</button
+        ><button id="reset">重置设备</button>
+      </div>
+      <div id="confirm" hidden>
+        <label id="prompt" for="word"></label
+        ><input id="word" autocomplete="off" /><button id="back">取消</button
+        ><button id="remove">确认</button>
+      </div>
+    </section>
+    <p id="error" role="alert"></p>
+  </main>
+  <script src="/pair.js"></script>
+</html>

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Muse AI · LZ12</title
+  ><link rel="stylesheet" href="/pair.css" />
+  <main>
+    <h2>Muse AI</h2>
+    <div id="status" role="status">Checking connection…</div>
+    <section id="setup" hidden>
+      <p>
+        Keep your phone near the Linux host. In the Muse app, open Settings → Devices → Developer mode and allow community devices.
+      </p>
+      <label for="token">SDK token</label
+      ><a
+        href="https://gadgets.muse.ai/settings/sdk-tokens"
+        target="_blank"
+        rel="noreferrer"
+        >Get token ↗</a
+      >
+      <input
+        id="token"
+        type="password"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="mgst_…"
+        maxlength="100"
+      />
+      <small>Pairing temporarily enables Bluetooth. The separate bridge stores the token after pairing.</small>
+      <button id="start" class="primary">Start pairing</button>
+    </section>
+    <section id="pending" hidden>
+      <div id="phone" hidden>
+        <p>
+          In the Muse app, go to Settings → Devices → Add Device. Choose the device below and confirm on your phone.
+        </p>
+        <strong id="device"></strong><span id="time"></span>
+      </div>
+      <button id="cancel">Cancel pairing</button>
+    </section>
+    <section id="manage" hidden>
+      <p>
+        Unpairing removes the local binding and token. Reset also replaces the device identity. Cloud data and chat history remain. Remove the device on your phone and revoke the old token on
+        <a
+          href="https://gadgets.muse.ai/settings/sdk-tokens"
+          target="_blank"
+          rel="noreferrer"
+          >Muse</a
+        >
+        .
+      </p>
+      <div id="options">
+        <button id="unpair">Unpair</button
+        ><button id="reset">Reset device</button>
+      </div>
+      <div id="confirm" hidden>
+        <label id="prompt" for="word"></label
+        ><input id="word" autocomplete="off" /><button id="back">Cancel</button
+        ><button id="remove">Confirm</button>
+      </div>
+    </section>
+    <p id="error" role="alert"></p>
+  </main>
+  <script src="/pair.js"></script>
+</html>

@@ -102,19 +102,23 @@ function transcript(c) {
               .flatMap((m) => [m.from, m.agent])
               .filter(Boolean)
               .map((x) =>
-                x === 'agy'
-                  ? 'Antigravity'
-                  : x === 'claude'
-                    ? 'Claude Code'
-                    : 'Codex',
+                x === 'muse'
+                  ? 'Muse AI'
+                  : x === 'agy'
+                    ? 'Antigravity'
+                    : x === 'claude'
+                      ? 'Claude Code'
+                      : 'Codex',
               ),
           ),
         ].join(' / ')
-      : c.agent === 'agy'
-        ? 'Antigravity'
-        : c.agent === 'claude'
-          ? 'Claude Code'
-          : 'Codex',
+      : c.agent === 'muse'
+        ? 'Muse AI'
+        : c.agent === 'agy'
+          ? 'Antigravity'
+          : c.agent === 'claude'
+            ? 'Claude Code'
+            : 'Codex',
     '',
   ]
   for (const m of c.messages) {
@@ -122,11 +126,13 @@ function transcript(c) {
       lines.push(
         '---',
         translateUI('交接给 ') +
-          (m.agent === 'agy'
-            ? 'Antigravity'
-            : m.agent === 'claude'
-              ? 'Claude Code'
-              : 'Codex') +
+          (m.agent === 'muse'
+            ? 'Muse AI'
+            : m.agent === 'agy'
+              ? 'Antigravity'
+              : m.agent === 'claude'
+                ? 'Claude Code'
+                : 'Codex') +
           ' · ' +
           m.model,
         '',
@@ -235,7 +241,7 @@ export function projectStore(state, dir) {
         !c.id ||
         c.id + '.json' !== f ||
         !Array.isArray(c.messages) ||
-        !['codex', 'claude', 'agy'].includes(c.agent)
+        !['codex', 'claude', 'agy', 'muse'].includes(c.agent)
       )
         throw Error(translateUI('会话格式无效 ') + f)
       if (state.chats.some((v) => v.id === c.id && v.path === p)) continue
@@ -377,4 +383,45 @@ export function projectStore(state, dir) {
     return { kept }
   }
   return { open, persist, hide, removeChat }
+}
+
+// Stable room IDs keep renames and duplicate display names isolated.
+export function exportRoomContext(r, remove = false) {
+  if (!/^[a-f0-9-]+$/.test(r.id)) throw Error('房间编号无效')
+  const base = assetDir(r.path, 'Rooms') + '/' + r.id
+  if (remove && !fs.existsSync(base)) return
+  folder(base)
+  const d = r.digest
+  const entries = {
+    'history.json': JSON.stringify({
+      name: r.name,
+      members: r.members.map(({ role, agent }) => ({ role, agent })),
+      messages: r.messages,
+    }),
+    'MEMORY.md':
+      '# 目标与决定\n\n' +
+      [d?.goal, ...(d?.decisions || [])].filter(Boolean).join('\n\n'),
+    'CONTEXT.md': '# 上下文摘要\n\n' + (d?.text || ''),
+    'TASKS.md':
+      '# 进度与待办（摘录）\n\n' +
+      [...(d?.progress || []), ...(d?.tasks || [])].join('\n\n'),
+  }
+  r.generated ??= {}
+  let changed = false
+  for (const [name, value] of Object.entries(entries)) {
+    const file = base + '/' + name
+    const prev = regular(file) ? fs.readFileSync(file, 'utf8') : null
+    if (prev !== null && hash(prev) !== r.generated[name] && prev !== value) {
+      changed = true
+      continue
+    }
+    if (remove) {
+      if (prev !== null) fs.unlinkSync(file)
+    } else {
+      write(file, value)
+      r.generated[name] = hash(value)
+    }
+  }
+  if (remove && !fs.readdirSync(base).length) fs.rmdirSync(base)
+  return changed
 }

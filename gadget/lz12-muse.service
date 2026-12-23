@@ -1,0 +1,23 @@
+[Unit]
+Description=LZ12 Muse AI chat via Meta Gadget SDK
+After=network-online.target
+[Service]
+User=lz12-muse
+Group=lz12-muse-chat
+StateDirectory=lz12-muse
+StateDirectoryMode=0700
+RuntimeDirectory=lz12-muse
+RuntimeDirectoryMode=0750
+Environment=MUSEGADGET_STATE_DIR=/var/lib/lz12-muse MUSEGADGET_SOCKET=/run/lz12-muse/chat.sock
+ExecStart=/usr/bin/python3 -I -B /opt/lz12-muse/bridge.py
+Restart=on-failure
+RestartSec=10
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+[Install]
+WantedBy=multi-user.target

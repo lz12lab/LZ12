@@ -1,3 +1,4 @@
+import { compact, background } from './compact.mjs'
 import { trustedPeer } from './vault/peer.mjs'
 import {
   withVault,
@@ -64,6 +65,8 @@ for (const c of state.chats) {
     })
   delete c.request
   c.busy = false
+  if (!c.fork && !c.pendingTransfer && !c.archive && !offline.has(c.path))
+    compact(c)
 }
 function save() {
   fs.writeFileSync(db + '.tmp', JSON.stringify(store.persist()))
@@ -153,8 +156,10 @@ function models() {
   }
 }
 import { antigravityStatus, antigravityUsage } from './antigravity.mjs'
+import { museStatus } from './muse.mjs'
 async function auth() {
-  const [googleAgent, codex, claude] = await Promise.all([
+  const [museAgent, googleAgent, codex, claude] = await Promise.all([
+    museStatus(),
     antigravityStatus(exec),
     exec('codex', ['login', 'status']).then(
       () => true,
@@ -165,14 +170,27 @@ async function auth() {
       () => false,
     ),
   ])
-  return { codex, claude, ...googleAgent, models: models(), home }
+  return { ...museAgent, codex, claude, ...googleAgent, models: models(), home }
 }
 import { createTeams } from './teams.mjs'
 const teams = createTeams({ dir, launch, auth })
+for (const path of state.projects)
+  if (!offline.has(path))
+    teams
+      .api(path, { op: 'roomIndex' })
+      .catch(() => console.warn(translateUI('房间加载失败')))
 async function api(action, b) {
   const c = state.chats.find((x) => x.id === b.id)
   switch (action) {
+    case 'roomDirectory': {
+      const paths = state.projects.filter((p) => !offline.has(p))
+      const results = await Promise.all(
+        paths.map((p) => teams.api(project(p), { op: 'roomIndex' })),
+      )
+      return { rooms: results.flatMap((x) => x.rooms) }
+    }
     case 'teams':
+      check(b.op !== 'roomClearDigests')
       return teams.api(project(b.path), b)
     case 'connectors':
       return hub.manage(project(b.path), b)
@@ -328,7 +346,7 @@ async function api(action, b) {
         if (!t.paused) t.next = Date.now() + t.every
       } else {
         check(
-          ['codex', 'claude', 'agy'].includes(b.agent) &&
+          ['codex', 'claude', 'agy', 'muse'].includes(b.agent) &&
             b.text.trim() &&
             b.text.length < 30000 &&
             [1, 6, 24, 168].includes(b.hours) &&
@@ -374,6 +392,9 @@ async function api(action, b) {
         )
         clone.before = b.before
         clone.messages = clone.messages.slice(0, index)
+        delete clone.digest
+        delete clone.resumeDigest
+        clone.memoryStart = Math.min(index, clone.memoryStart || 0)
       }
       state.chats.unshift(clone)
       sync()
@@ -458,6 +479,14 @@ async function api(action, b) {
       return { path: p }
     }
     case 'hide':
+      if (!offline.has(b.path))
+        check(
+          !(await teams.api(project(b.path), { op: 'roomIndex' })).rooms.some(
+            (r) => r.status === 'running',
+          ),
+          translateUI('请先停止此项目的群聊'),
+        )
+
       check(
         !state.chats.some((x) => x.path === b.path && x.busy),
         translateUI('项目仍在运行'),
@@ -505,7 +534,31 @@ async function api(action, b) {
         !jobs.size && !state.chats.some((c) => c.busy || c.queue?.length),
         translateUI('请等待所有项目中的任务和队列结束后再清除记忆'),
       )
-      return allMemory(paths, b.version)
+      for (const path of paths)
+        check(
+          !(await teams.api(path, { op: 'roomIndex' })).rooms.some(
+            (r) => r.status === 'running',
+          ),
+          translateUI('请先停止群聊'),
+        )
+      const result = allMemory(paths, b.version)
+      for (const c of state.chats) {
+        delete c.digest
+        delete c.resumeDigest
+        delete c.pendingTransfer
+        c.memoryStart = c.messages.length
+        c.sessions = {}
+        delete c.native
+        delete c.fork
+        delete c.before
+        delete c.usage
+        delete c.context
+        c.updated = Date.now()
+      }
+      for (const path of paths)
+        await teams.api(path, { op: 'roomClearDigests' })
+      sync()
+      return result
     }
     case 'deleteChat': {
       check(c && b.confirm === true, translateUI('请确认删除对话'))
@@ -521,6 +574,18 @@ async function api(action, b) {
       const result = store.removeChat(c)
       sync()
       return result
+    }
+    case 'compact': {
+      check(
+        c && !c.busy && !c.fork && !c.queue?.length,
+        translateUI('请先等待对话和队列结束'),
+      )
+      project(c.path)
+      if (typeof b.auto === 'boolean') c.autoCompact = b.auto
+      const changed = compact(c, b.auto === undefined)
+      c.updated = Date.now()
+      sync()
+      return { changed, count: c.digest?.count || 0 }
     }
     case 'edit':
       check(c)
@@ -538,12 +603,16 @@ async function api(action, b) {
       return {}
     case 'send': {
       check(!b.id || c, translateUI('找不到会话'))
+      if (/^\/compact$/i.test(b.text?.trim()) && !b.files?.length) {
+        await api('compact', { id: b.id })
+        return { id: b.id }
+      }
       const cwd = project(c?.path || b.path),
         agent = b.agent || c?.agent
       const previous = c?.agent
       const switching = !!c && agent !== previous
       check(
-        ['codex', 'claude', 'agy'].includes(agent) && !c?.busy,
+        ['codex', 'claude', 'agy', 'muse'].includes(agent) && !c?.busy,
         translateUI('会话正在运行'),
       )
       check(
@@ -560,21 +629,46 @@ async function api(action, b) {
             'none',
           ].includes(b.effort),
       )
+      const museAgent = agent === 'muse' ? await museStatus() : null
+      if (museAgent) {
+        check(
+          museAgent.muse,
+          translateUI('请先在设置中配对 Muse AI 并等待连接。'),
+        )
+        check(
+          !b.review,
+          translateUI('Muse AI 无法直接读取项目，请改用本地代码助手审查。'),
+        )
+        check(
+          !b.files?.length ||
+            (b.files.length === 1 &&
+              /^image\/(jpeg|png|gif|webp)$/.test(b.files[0].mime) &&
+              Buffer.byteLength(b.files[0].data, 'base64') <= 2097152),
+          translateUI(
+            'Muse AI 每次仅支持一张不超过 2 MiB 的 PNG、JPEG、GIF 或 WebP 图片。',
+          ),
+        )
+        b.mode = 'read'
+      }
       const googleAgent =
         agent === 'agy' ? await antigravityStatus(exec, true) : null
+      if (museAgent && /^\/usage$/i.test(b.text?.trim()))
+        throw Error('Check usage in the Muse app.')
       if (googleAgent && /^\/usage$/i.test(b.text?.trim()))
         throw Error('Refresh LZ12 to run /usage locally.')
       if (googleAgent)
         check(googleAgent.agy, 'Antigravity · agy login --no-browser')
       check(
-        (googleAgent
-          ? [
-              ...googleAgent.agyModels.map((m) => m.id),
-              ...(c?.agent === 'agy' ? [c.model] : []),
-            ]
-          : agent === 'codex'
-            ? models().map((m) => m.id)
-            : ['default', 'sonnet', 'opus', 'haiku']
+        (museAgent
+          ? museAgent.museModels.map((x) => x.id)
+          : googleAgent
+            ? [
+                ...googleAgent.agyModels.map((m) => m.id),
+                ...(c?.agent === 'agy' ? [c.model] : []),
+              ]
+            : agent === 'codex'
+              ? models().map((m) => m.id)
+              : ['default', 'sonnet', 'opus', 'haiku']
         ).includes(b.model),
         translateUI('请选择可用模型'),
       )
@@ -585,6 +679,7 @@ async function api(action, b) {
       )
       let promptText = b.text
       if (b.vaultRef) {
+        check(agent !== 'muse', 'No vault grants for Muse AI')
         const { items } = await vaultChoices({
           project: cwd,
           chat: c?.id || '',
@@ -646,12 +741,14 @@ async function api(action, b) {
       const lifetime = new AbortController()
       const ctx = { project: cwd, chat: chat.id, agent }
       if (switching) await revokeVault({ ...ctx, agent: previous })
-      const vaultContext = await bindVault(ctx, b.vaultRef, lifetime.signal)
+      const vaultContext = museAgent
+        ? null
+        : await bindVault(ctx, b.vaultRef, lifetime.signal)
       if (c && (c.busy || !state.chats.includes(c))) {
         lifetime.abort()
         throw Error('Conversation changed')
       }
-      const memory = readMemory(cwd)
+      const memory = museAgent ? '' : readMemory(cwd)
       const files = (b.files || []).map((f) => {
         const name = path
           .basename(f.name)
@@ -670,12 +767,21 @@ async function api(action, b) {
       if (switching) {
         chat.sessions ??= {}
         chat.sessions[previous] = {
-          native: chat.native || null,
+          native: chat.resumeDigest ? null : chat.native || null,
           model: chat.model,
           effort: chat.effort,
         }
         for (const m of chat.messages) m.agent ??= previous
-        chat.native = chat.sessions[agent]?.native || null
+        chat.native =
+          b.handoff.mode === 'empty'
+            ? null
+            : chat.sessions[agent]?.native || null
+        if (b.handoff.mode === 'empty') {
+          chat.memoryStart = chat.messages.length
+          delete chat.digest
+          chat.sessions = {}
+        }
+        delete chat.resumeDigest
         chat.agent = agent
         delete chat.usage
         delete chat.context
@@ -687,6 +793,14 @@ async function api(action, b) {
           agent,
           model: b.model,
         })
+      }
+      if (!switching && !chat.fork && !chat.pendingTransfer) {
+        compact(chat)
+        if (chat.resumeDigest) {
+          chat.native = null
+          chat.pendingTransfer = background(chat)
+          delete chat.resumeDigest
+        }
       }
       if (!c) state.chats.unshift(chat)
       Object.assign(chat, {
@@ -710,18 +824,23 @@ async function api(action, b) {
         images: files.filter((f) => f.image).map((f) => f.path),
       })
       const captureKey = randomUUID()
-      const session = withVault(
-        hub.session(cwd, chat.mode === 'read' || b.plan || b.review),
-        lifetime.signal,
-        vaultContext,
-      )
+      const session = museAgent
+        ? null
+        : withVault(
+            hub.session(cwd, chat.mode === 'read' || b.plan || b.review),
+            lifetime.signal,
+            vaultContext,
+          )
       if (session) connectionSessions.set(captureKey, { session, chat })
       captures.set(captureKey, chat)
       function finish(error) {
         lifetime.abort()
         connectionSessions.delete(captureKey)
         captures.delete(captureKey)
-        if (!error) delete chat.pendingTransfer
+        if (!error) {
+          delete chat.pendingTransfer
+          compact(chat)
+        }
         if (error) chat.messages.push({ type: 'error', text: error })
         delete chat.request
         chat.busy = false
