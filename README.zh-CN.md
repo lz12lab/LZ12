@@ -11,18 +11,18 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI、Claude Code、Google 
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.5.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.6.0/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.5.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.6.0/install.sh
 less install.sh
 bash install.sh
 ```
 
-脚本会检查基础依赖，将校验过的 Node.js 24 独立安装在 `~/.local/share/lz12/node`，按需安装缺少的 CLI 和 Playwright Chromium，构建应用，并在用户级 systemd 可用时启动服务。缺少系统软件包时可能需要 sudo。没有 systemd 时，运行 `~/.local/bin/lz12` 启动。
+脚本会检查基础依赖，将校验过的 Node.js 24 独立安装在 `~/.local/share/lz12/node`，按需安装缺少的 CLI 和 官方 Google Chrome 稳定版及桌面依赖，构建应用，并在用户级 systemd 可用时启动服务。缺少系统软件包时可能需要 sudo。没有 systemd 时，运行 `~/.local/bin/lz12` 启动。
 
 1. 选择访问方式（见[远程使用](#远程使用)）。仅本机模式请在安装机器打开 [http://127.0.0.1:3002](http://127.0.0.1:3002)。
 2. 打开终端，按需运行 `codex login`、`claude auth login` 或 `agy login --no-browser`。远程主机上的 Codex 可尝试 `codex login --device-auth`。完成后在设置里刷新账号状态。如果 Codex 模型列表为空，在终端运行一次 `codex` 后刷新。
@@ -96,6 +96,19 @@ ssh -N -L 3002:127.0.0.1:3002 -L 3003:127.0.0.1:3003 user@server
 
 ## 界面截图
 
+### 官方 Chrome 与服务器资源监控
+
+[![项目右侧的 Chrome 和左下角的 CPU、内存、磁盘用量](docs/images/browser-zh.png)](docs/images/browser-zh.png)
+
+点击工具栏的地球图标，登录前先选**人工**。在 Chrome 里可以直接输入、粘贴和滚动。人工模式会暂停该项目所有对话的 LZ12 浏览器工具，重新打开后仍保持人工模式。切回 **AI 控制**前请关闭敏感页面并确认授权。切换时 Chrome 会重启，未提交的表单可能丢失。升级后请刷新 LZ12 页面。
+
+每个项目目录都有独立的 Chrome 配置，保存在 `~/.local/state/lz12/chrome/`。持久 Cookie 可以跨重启保留，网站仍可能要求重新登录。旧版 Chromium 的临时登录状态不会迁移。**请像保管密码一样保护这些文件**，避免提交到仓库或放进共享备份。AI 控制可以操作已登录的网站。人工模式无法阻止同一系统账号下的终端命令访问配置文件。
+
+Debian 和 Ubuntu 安装脚本优先复用已安装的官方 Chrome 稳定版。首次安装会验证 Google 的软件包索引签名和下载包校验值。人工模式使用独立的 Xvfb 显示环境、Openbox、xdotool、xclip 和 Pillow，无需额外开放远程桌面端口。AI 模式由 Playwright 控制 Chrome，也可无头运行。设置 `LZ12_INSTALL_BROWSER=0` 可跳过浏览器和桌面依赖安装。
+
+侧边栏左下角显示服务器近期 CPU 使用率、内存占用率和主目录所在分区的磁盘使用率。鼠标悬停可查看内存和磁盘的可用量与总量。页面可见时约每 4 秒刷新一次，达到 75% 显示橙色，达到 90% 显示红色，暂无数据时显示横线。
+
+
 以下截图使用虚构的演示项目。点击图片查看原图。
 
 | 聊天工作台 | 跨助手交接 |
@@ -127,7 +140,7 @@ ssh -N -L 3002:127.0.0.1:3002 -L 3003:127.0.0.1:3003 user@server
 
 - **文件管理器**支持新建、编辑、移动、上传、下载、恢复、选择永久删除和清空回收站。
 - **开发工具**包括终端、Git 差异、分支、工作树和代码审查。
-- **浏览器**支持在工作台内导航、滚动、输入、截图。服务器有 Xvfb 时可使用有头 Chromium，否则可使用无头模式。
+- **浏览器**支持在工作台内导航、滚动、输入、截图。支持人工和 AI 控制模式切换。
 - **自动化**支持本地技能、缓存插件、常用站点及服务运行期间的定时任务。
 - **聊天管理**支持搜索、置顶、分支、归档和直接删除。设置中的「清除所有记忆」会先列出受影响的项目。
 - **连接器**支持 GitHub、Gmail、Google Drive、Google Calendar 和自定义 HTTPS Streamable HTTP MCP。默认仅当前项目、只读，启用后可以使用 `@` 引用。写入操作和自定义 MCP 调用需确认。登录凭据由使用者自行提供。

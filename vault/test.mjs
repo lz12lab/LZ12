@@ -394,6 +394,7 @@ try {
       p.once('dialog', (d) => d.accept())
       await btn('保存').click()
       await p.getByText(name, { exact: true }).waitFor()
+      await p.getByText(/助手可用 [0-9]+ 条操作/).waitFor()
     }
     await saveChoice()
     const list = (await rpc('list')).filter((x) => x.alias === name)
@@ -420,7 +421,14 @@ try {
     assert.equal(await f('SSH 主机指纹（选填）').inputValue(), pin)
     await f('完全许可').check()
     await saveChoice()
-    const full = (await rpc('list')).find((x) => x.alias === name)
+    // The catalog is republished over a separate socket after a save.
+    let catalog = await rpc('list')
+    for (let i = 0; i < 50 && catalog.result?.includes('正在同步共享列表'); i++) {
+      await p.waitForTimeout(40)
+      catalog = await rpc('list')
+    }
+    assert.ok(Array.isArray(catalog))
+    const full = catalog.find((x) => x.alias === name)
     assert.match(full.action, /完全许可/)
     await assert.rejects(rpc('use', full))
     if (mode === 'ask')

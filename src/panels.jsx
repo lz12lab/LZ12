@@ -418,6 +418,14 @@ export function Shell({ path, login, refresh, mode, visible = true }) {
   )
 }
 export function Browser({ path, destination }) {
+  const [mode, setMode] = useState(''),
+    [busy, setBusy] = useState(false)
+  const currentMode = useRef('')
+  currentMode.current = mode
+  const manual = mode === 'manual'
+  const drag = useRef(false),
+    lastMove = useRef(0),
+    opened = useRef()
   const [url, set] = useState(''),
     [err, error] = useState(''),
     [rev, reload] = useState(0),
@@ -430,7 +438,8 @@ export function Browser({ path, destination }) {
     ws = useRef(),
     keyboard = useRef()
   const send = (obj) => {
-    if (ws.current?.readyState === 1) ws.current.send(JSON.stringify(obj))
+    if (ws.current?.readyState === 1)
+      ws.current.send(JSON.stringify({ mode: currentMode.current, ...obj }))
   }
   const xy = (e) => {
     const b = img.current.getBoundingClientRect()
@@ -442,11 +451,23 @@ export function Browser({ path, destination }) {
   useEffect(() => {
     const w = (ws.current = socket('/browser?path=' + encodeURIComponent(path)))
     let src
+    setTabs([])
+    set('')
+    setMode('')
+    setBusy(false)
     show(false)
     error('')
     w.onmessage = (e) => {
       if (typeof e.data === 'string') {
         const a = JSON.parse(e.data)
+        if (a.switching !== undefined) setBusy(a.switching)
+        if (a.switching || a.mode) {
+          show(false)
+          setTabs([])
+          set('')
+          drag.current = false
+        }
+        if (a.mode) setMode(a.mode)
         if (a.tabs) {
           setTabs(a.tabs)
           pickTab(a.index)
@@ -460,7 +481,12 @@ export function Browser({ path, destination }) {
         show(true)
       }
     }
-    w.onclose = () => error(translateUI('浏览器已断开'))
+    w.onclose = () => {
+      show(false)
+      setMode('')
+      setBusy(false)
+      error((old) => old || translateUI('浏览器已断开'))
+    }
     function wheel(e) {
       e.preventDefault()
       send({ type: 'wheel', ...xy(e), dx: e.deltaX, dy: e.deltaY })
@@ -473,7 +499,7 @@ export function Browser({ path, destination }) {
       target.removeEventListener('wheel', wheel)
       if (src) URL.revokeObjectURL(src)
     }
-  }, [rev])
+  }, [rev, path])
   useEffect(() => {
     if (!ready) return
     let timer
@@ -498,11 +524,67 @@ export function Browser({ path, destination }) {
     }
   }, [ready, zoom])
   useEffect(() => {
-    if (ready && destination) send({ type: 'goto', url: destination.url })
+    if (ready && destination && opened.current !== destination) {
+      opened.current = destination
+      send({ type: 'goto', url: destination.url })
+    }
   }, [destination, ready])
   return (
     <div className="web">
-      {tabs.length > 1 && (
+      <div className="chromeModes">
+        <div role="group" aria-label={translateUI('浏览器控制')}>
+          {[
+            ['manual', translateUI('人工')],
+            ['ai', translateUI('AI 控制')],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              disabled={!mode || busy}
+              aria-pressed={mode === id}
+              onClick={() => {
+                if (mode === id) return
+                if (
+                  id === 'ai' &&
+                  !window.confirm(
+                    translateUI(
+                      '允许 AI 查看和操作该项目的 Chrome，包括已登录的网站？请先关闭敏感页面。',
+                    ),
+                  )
+                )
+                  return
+                setBusy(true)
+                error('')
+                send({ type: 'mode', mode: id })
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <span>
+          {busy
+            ? translateUI('切换中…')
+            : !mode
+              ? 'Google Chrome'
+              : manual
+                ? translateUI('AI 已暂停')
+                : translateUI('AI 可读取和操作网页')}
+        </span>
+        {manual && (
+          <select
+            aria-label={translateUI('桌面缩放')}
+            value={zoom}
+            onChange={(e) => setZoom(+e.target.value)}
+          >
+            {[0.5, 0.67, 0.8, 1, 1.25, 1.5].map((z) => (
+              <option key={z} value={z}>
+                {Math.round(z * 100)}%
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {!manual && tabs.length > 1 && (
         <div className="tabstrip">
           {tabs.map((v, i) => (
             <div key={i} className={index === i ? 'selected' : ''}>
@@ -516,69 +598,105 @@ export function Browser({ path, destination }) {
           ))}
         </div>
       )}
-      <form
-        className="bar"
-        onSubmit={(e) => {
-          e.preventDefault()
-          field.current.blur()
-          error('')
-          send({ type: 'goto', url })
-        }}
-      >
-        {[
-          ['back', ArrowLeft, translateUI('后退')],
-          ['forward', ArrowRight, translateUI('前进')],
-          ['reload', RotateCw, translateUI('刷新')],
-        ].map(([type, icon, title]) => (
-          <Icon
-            key={type}
-            icon={icon}
-            title={title}
-            onClick={() => send({ type })}
-          />
-        ))}
-        <input
-          ref={field}
-          placeholder={translateUI('输入网址')}
-          value={url}
-          onFocus={(e) => e.target.select()}
-          onChange={(e) => set(e.target.value)}
-        />
-        <button>{translateUI('访问')}</button>
-        <button
-          type="button"
-          title={translateUI('新标签页')}
-          aria-label={translateUI('新标签页')}
-          onClick={() => send({ type: 'newTab' })}
+      {!manual && (
+        <form
+          className="bar"
+          onSubmit={(e) => {
+            e.preventDefault()
+            field.current.blur()
+            error('')
+            send({ type: 'goto', url })
+          }}
         >
-          ＋
-        </button>
-        <select
-          title={translateUI('网页缩放')}
-          value={zoom}
-          onChange={(e) => setZoom(+e.target.value)}
-        >
-          {[0.5, 0.67, 0.8, 1, 1.25, 1.5].map((z) => (
-            <option key={z} value={z}>
-              {Math.round(z * 100)}%
-            </option>
+          {[
+            ['back', ArrowLeft, translateUI('后退')],
+            ['forward', ArrowRight, translateUI('前进')],
+            ['reload', RotateCw, translateUI('刷新')],
+          ].map(([type, icon, title]) => (
+            <Icon
+              key={type}
+              icon={icon}
+              title={title}
+              onClick={() => send({ type })}
+            />
           ))}
-        </select>
-      </form>
+          <input
+            ref={field}
+            placeholder={translateUI('输入网址')}
+            value={url}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => set(e.target.value)}
+          />
+          <button>{translateUI('访问')}</button>
+          <button
+            type="button"
+            title={translateUI('新标签页')}
+            aria-label={translateUI('新标签页')}
+            onClick={() => send({ type: 'newTab' })}
+          >
+            ＋
+          </button>
+          <select
+            title={translateUI('网页缩放')}
+            value={zoom}
+            onChange={(e) => setZoom(+e.target.value)}
+          >
+            {[0.5, 0.67, 0.8, 1, 1.25, 1.5].map((z) => (
+              <option key={z} value={z}>
+                {Math.round(z * 100)}%
+              </option>
+            ))}
+          </select>
+        </form>
+      )}
       {err && (
         <button onClick={() => reload(rev + 1)}>
-          {err.slice(0, 80)}
-          {translateUI('· 重开')}
+          {err.slice(0, 80)} · {translateUI('重开')}
         </button>
       )}
       <div className="screen">
-        {!ready && <p>{translateUI('正在启动 Chromium…')}</p>}
+        {(!ready || busy) && !err && (
+          <p>
+            {busy
+              ? translateUI('正在切换 Chrome 控制模式…')
+              : translateUI('正在启动 Google Chrome…')}
+          </p>
+        )}
         <img
           ref={img}
           draggable={false}
+          style={{
+            visibility: ready && !busy ? 'visible' : 'hidden',
+            touchAction: manual ? 'none' : undefined,
+          }}
+          onPointerDown={(e) => {
+            if (!manual || e.button !== 0) return
+            e.preventDefault()
+            keyboard.current.focus({ preventScroll: true })
+            drag.current = true
+            e.currentTarget.setPointerCapture(e.pointerId)
+            send({ type: 'down', ...xy(e) })
+          }}
+          onPointerMove={(e) => {
+            if (!manual || Date.now() - lastMove.current < 60) return
+            lastMove.current = Date.now()
+            send({ type: 'move', ...xy(e) })
+          }}
+          onLostPointerCapture={(e) => {
+            if (drag.current) {
+              drag.current = false
+              send({ type: 'up', ...xy(e) })
+            }
+          }}
+          onPointerUp={(e) => {
+            if (drag.current) {
+              drag.current = false
+              send({ type: 'up', ...xy(e) })
+            }
+          }}
           onClick={(e) => {
             keyboard.current.focus({ preventScroll: true })
-            send({ type: 'click', ...xy(e) })
+            if (!manual) send({ type: 'click', ...xy(e) })
           }}
         />
         <textarea
@@ -627,7 +745,11 @@ export function Browser({ path, destination }) {
           }}
         />
       </div>
-      <small>{translateUI('点击网页直接输入 · Shift + Esc 退出控制')}</small>
+      <small>
+        {manual
+          ? translateUI('直接操作 Chrome · 登录状态按项目保存')
+          : translateUI('点击网页直接输入 · Shift + Esc 退出控制')}
+      </small>
     </div>
   )
 }

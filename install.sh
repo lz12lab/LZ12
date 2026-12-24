@@ -2,7 +2,7 @@
 # LZ12 user installer. Run as the account that will own the workspace.
 set -Eeuo pipefail
 umask 077
-version=v1.5.0
+version=v1.6.0
 root="$HOME/.local/share/lz12"
 base="$HOME/.local/bin"
 port=${LZ12_PORT:-3002}
@@ -64,7 +64,7 @@ trap cleanup EXIT
 fetch() { curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 3 "$1" -o "$2"; }
 mkdir "$stage/app"
 if [[ -n ${LZ12_SOURCE_DIR:-} ]]; then
-  (cd "$LZ12_SOURCE_DIR" && cp -R LICENSE gadget src vault public index.html package.json package-lock.json terminal.py ./*.mjs "$stage/app/")
+  (cd "$LZ12_SOURCE_DIR" && cp -R LICENSE gadget src vault public index.html package.json package-lock.json terminal.py chrome-desktop.py chrome-wm.xml ./*.mjs "$stage/app/")
 else
   fetch "https://codeload.github.com/lz12lab/LZ12/tar.gz/refs/tags/$version" "$stage/app.tgz"
   tar -xzf "$stage/app.tgz" --strip-components=1 -C "$stage/app"
@@ -125,12 +125,42 @@ if [[ ${LZ12_INSTALL_MUSE:-0} == 1 ]]; then
   bash gadget/install.sh
 fi
 if [[ ${LZ12_INSTALL_BROWSER:-1} == 1 ]]; then
-  ./node_modules/.bin/playwright install chromium
-  if ! node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch(); await b.close()'; then
-    command -v apt-get >/dev/null && command -v sudo >/dev/null || fail 'Install Chromium runtime libraries and retry.'
-    ./node_modules/.bin/playwright install-deps chromium
-    node --input-type=module -e 'import {chromium} from "playwright"; const b=await chromium.launch(); await b.close()'
+  # A dedicated X display keeps manual control available even on a VPS.
+  deps=(xvfb xauth x11-xserver-utils xdotool xclip openbox python3-pil fonts-liberation)
+  missing=()
+  for pkg in "${deps[@]}"; do
+    [[ $(dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null || :) == 'install ok installed' ]] || missing+=("$pkg")
+  done
+  if [[ ! -x /usr/bin/google-chrome-stable || ${#missing[@]} -gt 0 ]]; then
+    command -v sudo >/dev/null && command -v apt-get >/dev/null || fail 'Chrome setup requires sudo and apt. Set LZ12_INSTALL_BROWSER=0 to skip.'
+    sudo apt-get update
+    if [[ ! -x /usr/bin/google-chrome-stable ]]; then
+      arch=$(dpkg --print-architecture)
+      [[ $arch == amd64 || $arch == arm64 ]] || fail 'Unsupported Chrome architecture. Set LZ12_INSTALL_BROWSER=0 to skip.'
+      if ! command -v gpg >/dev/null || ! command -v gpgv >/dev/null; then
+        sudo apt-get install --no-remove --no-install-recommends -y gpg gpgv
+      fi
+      repo=https://dl.google.com/linux/chrome/deb
+      index="main/binary-$arch/Packages"
+      fetch https://dl.google.com/linux/linux_signing_key.pub "$stage/google.asc"
+      gpg --batch --dearmor -o "$stage/google.gpg" "$stage/google.asc"
+      fetch "$repo/dists/stable/Release" "$stage/Release"
+      fetch "$repo/dists/stable/Release.gpg" "$stage/Release.gpg"
+      gpgv --keyring "$stage/google.gpg" "$stage/Release.gpg" "$stage/Release"
+      fetch "$repo/dists/stable/$index" "$stage/Packages"
+      sum=$(awk -v path="$index" 'length($1)==64 && $3==path {print $1}' "$stage/Release")
+      printf '%s  %s\n' "$sum" "$stage/Packages" | sha256sum -c -
+      read -r file sum < <(awk '/^Package: / {ok=($2=="google-chrome-stable")} ok && /^Filename: / {file=$2} ok && /^SHA256: / {print file, $2; exit}' "$stage/Packages")
+      [[ $file == pool/main/g/google-chrome-stable/*_"$arch".deb ]] || fail 'Unexpected Chrome package path.'
+      fetch "$repo/$file" "$stage/chrome.deb"
+      printf '%s  %s\n' "$sum" "$stage/chrome.deb" | sha256sum -c -
+      missing+=("$stage/chrome.deb")
+    fi
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get install --no-remove --no-install-recommends -y "${missing[@]}"
   fi
+  /usr/bin/google-chrome-stable --version
+  /usr/bin/python3 -I -c 'from PIL import ImageGrab'
+  node --input-type=module -e 'import { chromium } from "playwright"; const b = await chromium.launch({channel:"chrome", chromiumSandbox:true}); await b.close()'
 fi
 for tool in codex claude; do
   if [[ ${LZ12_INSTALL_CLI:-1} == 1 ]]; then "$tool" --version; fi

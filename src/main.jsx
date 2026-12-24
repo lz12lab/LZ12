@@ -1,3 +1,4 @@
+import Resources from './Resources'
 import { translateUI } from './i18n.mjs'
 import { tr, label as vaultLabel } from '../vault/locale.mjs'
 import { language, switchLanguage } from './i18n.mjs'
@@ -1774,6 +1775,7 @@ function App() {
                 onClick={() => show('account')}
               />
             </div>
+            <Resources online={online} />
           </aside>
         </>
       )}

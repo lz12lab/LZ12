@@ -22,7 +22,8 @@ import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { WebSocketServer } from 'ws'
 import { launch, skills } from './agents.mjs'
-import { chromium } from 'playwright'
+import { browser, agentAction, stopBrowsers } from './chrome-control.mjs'
+import { resources } from './resources.mjs'
 import { createStorage } from './storage.mjs'
 process.umask(0o077)
 const home = os.homedir(),
@@ -448,6 +449,8 @@ async function api(action, b) {
     }
     case 'agyUsage':
       return antigravityUsage(exec)
+    case 'resources':
+      return resources()
     case 'auth':
       return auth()
     case 'folders': {
@@ -1075,219 +1078,16 @@ server.on('upgrade', (req, socket, head) => {
       } catch {
         w.close()
       }
-    } else if (url.pathname === '/browser')
-      browser(w, url.searchParams.get('path') || start)
-    else w.close()
+    } else if (url.pathname === '/browser') {
+      try {
+        browser(w, dir, project(url.searchParams.get('path') || start))
+      } catch {
+        w.close(1008, 'Project unavailable')
+      }
+    } else w.close()
     w.on('error', () => w.terminate())
   })
 })
-let chrome, opening
-const pool = new Map()
-async function acquire(p) {
-  if (pool.has(p)) return pool.get(p)
-  const promise = (async () => {
-    if (!chrome?.isConnected()) {
-      opening ??= chromium
-        .launch({
-          ...(process.env.LZ12_TEST_BROWSER === '1'
-            ? { channel: 'chrome', headless: true }
-            : {
-                headless:
-                  process.env.LZ12_HEADLESS === '1' ||
-                  (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY),
-              }),
-          args: ['--disable-dev-shm-usage'],
-        })
-        .finally(() => (opening = null))
-      chrome = await opening
-    }
-    const context = await chrome.newContext({
-      viewport: { width: 1280, height: 800 },
-    })
-    context.setDefaultTimeout(7500)
-    const s = {
-      context,
-      chain: Promise.resolve(),
-      users: 0,
-      touched: Date.now(),
-    }
-    context.on('close', () => pool.delete(p))
-    context.on('page', (page) => {
-      s.page = page
-      if (s.size) page.setViewportSize(s.size).catch(() => {})
-      page.on('close', () => {
-        s.page = context.pages().at(-1)
-        if (!s.page) context.close().catch(() => {})
-      })
-    })
-    s.page = await context.newPage()
-    return s
-  })()
-  pool.set(p, promise)
-  try {
-    return await promise
-  } catch (e) {
-    pool.delete(p)
-    throw e
-  }
-}
-setInterval(() => {
-  for (const v of pool.values())
-    v.then((s) => {
-      if (!s.users && Date.now() - s.touched > 1800000) return s.context.close()
-    }).catch(() => {})
-}, 60000).unref()
-async function browser(w, p) {
-  let lock = false,
-    s
-  const send = (x) => {
-    if (w.readyState === 1) w.send(x)
-  }
-  const info = () =>
-    send(
-      JSON.stringify({
-        url: s.page.url(),
-        tabs: s.context.pages().map((p) => p.url()),
-        index: s.context.pages().indexOf(s.page),
-      }),
-    )
-  async function frame() {
-    if (lock || w.readyState !== 1 || w.bufferedAmount > 500000) return
-    lock = true
-    try {
-      info()
-      send(
-        await s.page.screenshot({ type: 'jpeg', quality: 78, timeout: 4000 }),
-      )
-    } catch {
-    } finally {
-      lock = false
-    }
-  }
-  try {
-    s = await acquire(project(p))
-    if (w.readyState !== 1) return
-    s.users++
-    const tick = setInterval(frame, 850)
-    w.on('close', () => {
-      clearInterval(tick)
-      s.users--
-      s.touched = Date.now()
-    })
-    w.on('message', (data) => {
-      try {
-        act(s, JSON.parse(data))
-          .then(() => setTimeout(frame, 100))
-          .catch((e) => send(JSON.stringify({ error: e.message })))
-      } catch {
-        w.close()
-      }
-    })
-    await frame()
-  } catch (e) {
-    send(JSON.stringify({ error: e.message }))
-    w.close()
-  }
-}
-function act(s, a) {
-  const r = s.chain.then(async () => {
-    s.touched = Date.now()
-    const page = s.page,
-      opt = { waitUntil: 'domcontentloaded', timeout: 18000 }
-    switch (a.type) {
-      case 'resize': {
-        if (a.width > 0 && a.height > 0) {
-          const scale = Math.min(1, 2560 / a.width, 1920 / a.height)
-          s.size = {
-            width: Math.max(1, Math.round(a.width * scale)),
-            height: Math.max(1, Math.round(a.height * scale)),
-          }
-          await page.setViewportSize(s.size)
-        }
-        break
-      }
-      case 'newTab':
-        s.page = await s.context.newPage()
-        break
-      case 'switchTab':
-      case 'closeTab': {
-        const p = s.context.pages()[a.index]
-        if (p && a.type === 'closeTab' && s.context.pages().length > 1)
-          await p.close()
-        else if (p) s.page = p
-        await s.page.bringToFront()
-        if (s.size) await s.page.setViewportSize(s.size)
-        break
-      }
-      case 'goto': {
-        const u = new URL(
-          /^https?:\/\//i.test(a.url) ? a.url : 'https://' + a.url,
-        )
-        await page.goto(u.href, opt)
-        break
-      }
-      case 'back':
-        await page.goBack(opt)
-        break
-      case 'forward':
-        await page.goForward(opt)
-        break
-      case 'reload':
-        await page.reload(opt)
-        break
-      case 'click':
-        if (a.selector) await page.locator(a.selector).first().click()
-        else await page.mouse.click(a.x, a.y)
-        break
-      case 'fill':
-        await page.locator(a.selector).first().fill(a.text)
-        break
-      case 'snapshot': {
-        const t = await page.locator('body').innerText(),
-          i = Math.max(0, Number(a.offset) || 0)
-        return {
-          content: [
-            {
-              type: 'text',
-              text:
-                (await page.title()) +
-                ' ' +
-                page.url() +
-                '\n' +
-                t.slice(i, i + 7000) +
-                (t.length > i + 7000 ? '\nNext offset ' + (i + 7000) : ''),
-            },
-          ],
-        }
-      }
-      case 'screenshot':
-        return {
-          content: [
-            {
-              type: 'image',
-              mimeType: 'image/jpeg',
-              data: (
-                await page.screenshot({ type: 'jpeg', quality: 82 })
-              ).toString('base64'),
-            },
-          ],
-        }
-      case 'wheel':
-        await page.mouse.move(a.x, a.y)
-        await page.mouse.wheel(a.dx, a.dy)
-        break
-      case 'key':
-        await page.keyboard.press(a.key)
-        break
-      case 'text':
-        await page.keyboard.insertText(a.text)
-        break
-    }
-    return { content: [{ type: 'text', text: s.page.url() }] }
-  })
-  s.chain = r.catch(() => {})
-  return r
-}
 const sock = dir + '/browser.sock'
 fs.rmSync(sock, { force: true })
 http
@@ -1338,7 +1138,7 @@ http
       )
       const type =
         { navigate: 'goto', press: 'key', scroll: 'wheel' }[name] || name
-      const result = await act(await acquire(project(b.project)), {
+      const result = await agentAction(dir, project(b.project), {
         x: 640,
         y: 400,
         dx: 0,
@@ -1395,10 +1195,11 @@ server.listen(port, host, () => {
       publishProjects()
     })
 })
-process.on('SIGTERM', () => {
+process.on('SIGTERM', async () => {
   tailnet?.stop()
   teams.shutdown()
   for (const j of jobs.values()) j.stop()
   save()
+  await Promise.race([stopBrowsers(), new Promise((r) => setTimeout(r, 9000))])
   process.exit(0)
 })

@@ -11,13 +11,13 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.5.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.6.0/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.5.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.6.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -26,7 +26,19 @@ bash install.sh
 2. Sign into the CLI you want to use. In the LZ12 terminal run `codex login`, `claude auth login` or `agy login --no-browser`. For a remote Codex host, use `codex login --device-auth` if available. Check **Settings → Assistant accounts** after sign-in. If the Codex model list is empty, run `codex` once in the terminal, then refresh.
 3. Open a trusted project folder under your home directory. Select an assistant, model and permission level before sending your first request.
 
-The installer checks prerequisites, installs a checksum-verified private Node.js 24 runtime under `~/.local/share/lz12/node`, builds from the lockfile, installs missing CLIs and downloads Playwright Chromium. It may request sudo for missing system packages. Sign in to AI providers separately. On a server it uses Xvfb when available, otherwise Chromium can run headless.
+The installer checks prerequisites, installs a checksum-verified private Node.js 24 runtime under `~/.local/share/lz12/node`, builds from the lockfile, installs missing CLIs and sets up Google Chrome Stable and its desktop dependencies on Debian/Ubuntu. It may request sudo for missing system packages. Sign in to AI providers separately. For a minimal installation, set `LZ12_INSTALL_BROWSER=0` to skip browser setup.
+
+### Google Chrome and server usage
+
+[![Chrome beside an Atlas project, with CPU, RAM and disk meters at lower left](docs/images/browser.png)](docs/images/browser.png)
+
+Open the globe in the toolbar. Choose **Manual** before signing in. You can type directly in Chrome, paste text and scroll. Manual mode pauses LZ12 browser tools across chats in the project and stays selected after reopening. Close sensitive tabs before confirming **AI control**. Switching restarts Chrome and can discard unsaved form data. Refresh the LZ12 page after upgrading.
+
+Each project folder gets a separate Chrome profile under `~/.local/state/lz12/chrome/`. Persistent cookies can survive restarts. Sites may still require a new sign-in. Old temporary Chromium sessions are not imported. **Treat these profiles like credentials.** Keep them out of repositories and shared backups. AI control can use signed-in sites. Manual mode does not isolate the profile from shell commands running as the same OS user.
+
+The installer reuses Google Chrome Stable when present. Otherwise it verifies Google's signed package metadata and the package checksum before installation. Manual mode uses a private Xvfb display with Openbox, xdotool, xclip and Pillow. AI control uses Playwright with Chrome and can run headless. No extra remote desktop port is needed.
+
+The sidebar shows recent CPU usage, memory in use and disk usage on the filesystem containing the server account's home folder. Hover for available and total memory or disk space. The meters refresh about every four seconds while the page is visible. Amber starts at 75%, red at 90%. A dash means no current reading.
 
 ### Agent rooms
 
@@ -127,7 +139,7 @@ Each assistant keeps its own native session. Returning to an assistant can resto
 
 - **Project files** — create, edit, move, upload and download files. Restore trash items or permanently delete a selection.
 - **Development** — inspect Git changes, review code, manage branches and worktrees, and open an interactive terminal.
-- **Browser** — navigate a shared Chromium session, scroll, type directly and capture screenshots.
+- **Browser** — switch between manual and AI control, navigate tabs, type, scroll and take screenshots.
 - **Automation** — browse locally available skills and cached plugins, save sites and schedule tasks while LZ12 is running.
 - **Chat management** — pin, search, branch, archive or delete chats. Clear shared memory for all listed projects from Settings after reviewing the affected paths.
 
@@ -181,7 +193,7 @@ Set these variables when running the downloaded installer with Bash.
 | `LZ12_SERVICE` | `1` | Set to `0` for foreground launch only |
 | `LZ12_INSTALL_CLI` | `1` | Set to `0` to manage all three CLIs yourself |
 | `LZ12_INSTALL_MUSE` | `0` | Set to `1` to install the optional Muse AI pairing service |
-| `LZ12_INSTALL_BROWSER` | `1` | Set to `0` to skip Chromium |
+| `LZ12_INSTALL_BROWSER` | `1` | Set to `0` to skip Chrome and its desktop packages |
 | `LZ12_SOURCE_DIR` | Release tag | Install from a trusted local checkout |
 
 For the user service, use `systemctl --user status lz12` and `journalctl --user -u lz12`. On systemd hosts the default installer enables lingering with `loginctl enable-linger` and may request sudo. This starts the user manager at boot and keeps **all enabled services for this account** running after logout. The home directory must be available at boot. Check `loginctl show-user "$USER" -p Linger` for `Linger=yes`. Use `LZ12_SERVICE=0` on a fresh install to skip this setup. To stop automatic startup, run `systemctl --user disable --now lz12`. Reinstallation keeps the previous app under the installation directory. Back up project and state files separately before upgrades.
@@ -198,7 +210,7 @@ npm run regression
 npm start
 ```
 
-The tests use temporary projects, simulated CLI responses and mock providers. They do not require personal tokens. The UI regression suite checks both languages. Keep ports 19286 and 34129 free while testing.
+The tests use temporary projects, simulated CLI responses and mock providers. They do not require personal tokens. For the integrated browser tests, install Google Chrome Stable and run `node chrome-test.mjs`. On Linux with the desktop packages installed, use `TEST_DESKTOP=1 xvfb-run -a node chrome-test.mjs` to also check manual input, cookie persistence and browser tool suspension. The UI regression suite checks both languages. Keep ports 19286 and 34129 free while testing.
 
 LZ12 is an independent project. It is unaffiliated with OpenAI, Anthropic, Google and GitHub.
 

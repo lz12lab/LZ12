@@ -714,5 +714,17 @@
   "Muse App 暂时无法连接": "Cannot connect to Muse",
   "请先结束当前讨论或刷新房间": "End the discussion or refresh the room first",
   "房间状态已变化": "Room changed",
-  "\n（群聊同步，仅供阅读，无需回复或转发。）": "\n(Room sync. For reference only. No reply or forwarding needed.)"
+  "\n（群聊同步，仅供阅读，无需回复或转发。）": "\n(Room sync. For reference only. No reply or forwarding needed.)",
+  "浏览器控制": "Browser control",
+  "人工": "Manual",
+  "AI 控制": "AI control",
+  "允许 AI 查看和操作该项目的 Chrome，包括已登录的网站？请先关闭敏感页面。": "Allow AI to view and control Chrome for this project, including signed-in sites? Close sensitive tabs first.",
+  "切换中…": "Switching…",
+  "AI 已暂停": "AI paused",
+  "AI 可读取和操作网页": "AI can view and control pages",
+  "桌面缩放": "Desktop zoom",
+  "重开": "Reopen",
+  "正在切换 Chrome 控制模式…": "Switching Chrome control…",
+  "正在启动 Google Chrome…": "Starting Google Chrome…",
+  "直接操作 Chrome · 登录状态按项目保存": "Control Chrome directly · Sign-ins saved per project"
 }

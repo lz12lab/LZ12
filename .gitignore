@@ -28,3 +28,9 @@ __pycache__/
 **/.npmrc
 **/connectors.key
 **/connectors.enc
+# Local Google Chrome profiles and sign-in state
+**/chrome/
+**/.manual
+**/Cookies
+**/Login Data
+**/Local State

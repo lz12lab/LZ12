@@ -1,0 +1,47 @@
+aside .account {
+  padding-bottom: 5px;
+}
+.hostMeters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 9px max(13px, env(safe-area-inset-bottom));
+  flex: none;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.hostMeter > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.hostMeter span {
+  color: var(--fg);
+  opacity: 0.78;
+}
+.hostTrack {
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+.hostTrack > div {
+  height: 100%;
+  border-radius: inherit;
+  background: #538bd6;
+  transition: width 0.4s;
+}
+.hostMeter:nth-child(2) .hostTrack > div {
+  background: #32a180;
+}
+.hostMeter:nth-child(3) .hostTrack > div {
+  background: #9174d1;
+}
+.hostMeters {container-type:inline-size}
+@container (max-width: 180px) {
+  .hostMeter > div:first-child {flex-direction:column;align-items:flex-start;line-height:14px}
+}
