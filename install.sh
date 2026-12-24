@@ -2,7 +2,7 @@
 # LZ12 user installer. Run as the account that will own the workspace.
 set -Eeuo pipefail
 umask 077
-version=v1.6.0
+version=v1.7.0
 root="$HOME/.local/share/lz12"
 base="$HOME/.local/bin"
 port=${LZ12_PORT:-3002}
@@ -162,6 +162,103 @@ if [[ ${LZ12_INSTALL_BROWSER:-1} == 1 ]]; then
   /usr/bin/python3 -I -c 'from PIL import ImageGrab'
   node --input-type=module -e 'import { chromium } from "playwright"; const b = await chromium.launch({channel:"chrome", chromiumSandbox:true}); await b.close()'
 fi
+# Optional, user-scoped Docker installation. Never modify the system engine.
+setup_rootless() {
+  local d="$root/docker" unit="$HOME/.config/systemd/user/lz12-docker.service"
+  local sock="/run/user/$(id -u)/docker.sock" distro suite arch repo index hash file pkg
+  command -v systemctl >/dev/null && command -v apt-get >/dev/null && command -v sudo >/dev/null || fail 'Rootless Docker needs Debian/Ubuntu with systemd, apt and sudo.'
+  export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+  if [[ -f "$d/.managed" ]]; then
+    [[ -x "$d/bin/docker" && -f "$unit" ]] || fail 'Check the existing LZ12 Docker service and binaries.'
+  else
+    [[ ! -e "$d" && ! -e "$unit" && ! -e "$sock" && ! -e "$HOME/.config/systemd/user/docker.service" ]] || fail 'Existing user Docker setup detected. Reuse it with LZ12_INSTALL_DOCKER=auto.'
+    distro=$(. /etc/os-release; echo "$ID")
+    suite=$(. /etc/os-release; echo "$VERSION_CODENAME")
+    arch=$(dpkg --print-architecture)
+    [[ $distro =~ ^(debian|ubuntu)$ && $suite =~ ^[a-z]+$ && $arch =~ ^(arm64|amd64)$ ]] || fail 'Unsupported Docker platform.'
+    sudo apt-get update
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends uidmap dbus-user-session rootlesskit slirp4netns iptables iproute2 gpg gpgv
+    for file in /etc/subuid /etc/subgid; do
+      awk -F: -v name="$(id -un)" -v uid="$(id -u)" '($1==name || $1==uid) && $3>=65536 {ok=1} END {exit !ok}' "$file" || fail "Configure at least 65536 subordinate IDs in $file first."
+    done
+    rootlesskit true || fail 'User namespaces unavailable. Check the distribution rootlesskit package and policy.'
+    repo="https://download.docker.com/linux/$distro"
+    index="stable/binary-$arch/Packages"
+    mkdir "$stage/engine"
+    (
+      cd "$stage/engine"
+      fetch "$repo/gpg" docker.asc
+      gpg --batch --show-keys --with-colons docker.asc | awk -F: '$1=="pub" {keys++} $1=="fpr" && !n++ {ok=($10=="9DC858229FC7DD38854AE2D88D81803C0EBFCD88")} END {exit !(keys==1 && ok)}' || fail 'Unexpected Docker signing key.'
+      gpg --batch --dearmor -o docker.gpg docker.asc
+      fetch "$repo/dists/$suite/InRelease" InRelease
+      gpgv --keyring "$PWD/docker.gpg" InRelease
+      fetch "$repo/dists/$suite/$index" Packages
+      hash=$(awk -v p="$index" 'length($1)==64 && $3==p {print $1}' InRelease)
+      printf '%s  Packages\n' "$hash" | sha256sum -c -
+      python3 - > selected <<'PY'
+import subprocess
+wanted = ('docker-ce','docker-ce-cli','docker-ce-rootless-extras','containerd.io','docker-compose-plugin','docker-buildx-plugin')
+latest = {}
+for stanza in open('Packages').read().strip().split('\n\n'):
+    row = dict(line.split(': ',1) for line in stanza.splitlines() if ': ' in line and not line.startswith(' '))
+    name = row['Package']
+    if name in wanted and (name not in latest or subprocess.call(['dpkg','--compare-versions',row['Version'],'gt',latest[name]['Version']]) == 0):
+        latest[name] = row
+for name in wanted:
+    print(name,latest[name]['SHA256'],latest[name]['Filename'])
+PY
+      while read -r pkg hash file; do
+        fetch "$repo/$file" "$pkg.deb"
+        printf '%s  %s.deb\n' "$hash" "$pkg" | sha256sum -c -
+        dpkg-deb -x "$pkg.deb" extracted
+      done < selected
+      mkdir -p bin
+      for file in docker dockerd dockerd-rootless.sh containerd containerd-shim-runc-v2 docker-proxy runc; do
+        install -m755 "extracted/usr/bin/$file" bin/
+      done
+      mkdir -p "$HOME/.docker/cli-plugins" "$HOME/.config/systemd/user" "$d"
+      for pkg in docker-compose docker-buildx; do
+        file="$HOME/.docker/cli-plugins/$pkg"
+        if [[ ! -e "$file" && ! -L "$file" ]]; then install -m755 "extracted/usr/libexec/docker/cli-plugins/$pkg" "$file"; fi
+      done
+      mv bin "$d/"
+      cat > "$unit" <<'UNIT'
+[Unit]
+Description=LZ12 rootless Docker Engine
+[Service]
+Environment="PATH=%h/.local/share/lz12/docker/bin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin"
+Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_NET=slirp4netns
+Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_DETACH_NETNS=false
+ExecStart="%h/.local/share/lz12/docker/bin/dockerd-rootless.sh" --host=unix://%t/docker.sock "--data-root=%h/.local/share/lz12/docker/data"
+Delegate=yes
+KillMode=mixed
+TimeoutStopSec=60s
+Restart=on-failure
+RestartSec=10
+[Install]
+WantedBy=default.target
+UNIT
+      touch "$d/.managed"
+    )
+  fi
+  if [[ $(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || :) != yes ]]; then sudo loginctl enable-linger "$(id -un)"; fi
+  systemctl --user daemon-reload
+  systemctl --user start dbus.socket
+  systemctl --user enable --now lz12-docker.service
+  for _ in {1..40}; do
+    if "$d/bin/docker" -H "unix://$sock" info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless; then
+      "$d/bin/docker" compose version
+      return
+    fi
+    sleep 1
+  done
+  fail 'Rootless engine not ready. Check journalctl --user -u lz12-docker.'
+}
+case ${LZ12_INSTALL_DOCKER:-auto} in
+  rootless|1) setup_rootless ;;
+  auto|0) : ;;
+  *) fail 'Use LZ12_INSTALL_DOCKER=auto, 0 or rootless.' ;;
+esac
 for tool in codex claude; do
   if [[ ${LZ12_INSTALL_CLI:-1} == 1 ]]; then "$tool" --version; fi
 done
@@ -225,7 +322,8 @@ fi
 printf '%s %s\n' "$access" "${config:-}" > "$stage/access"
 # Capture only executable locations. Never persist the installing shell's environment.
 paths="$root/node/bin:$root/cli/bin:$base"
-for tool in codex claude agy; do
+if [[ -x "$root/docker/bin/docker" ]]; then paths="$root/docker/bin:$paths"; fi
+for tool in codex claude agy docker; do
  if standalone_cli "$tool"; then paths="$paths:$(dirname "$(command -v "$tool")")"; fi
 done
 {

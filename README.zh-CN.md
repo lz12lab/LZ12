@@ -11,13 +11,13 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI、Claude Code、Google 
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.6.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.0/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.6.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -135,6 +135,42 @@ Debian 和 Ubuntu 安装脚本优先复用已安装的官方 Chrome 稳定版。
 | 清空上下文 | 不额外附加历史聊天 |
 
 每个助手有独立的原生会话，切回时可以恢复之前的上下文。代码助手会使用项目记忆和本轮消息。Muse AI 只接收选定的交接内容和本轮消息。完全交接通过文件路径引用历史附件。发送前请检查敏感信息和模型容量。
+
+## Docker 管理器
+
+从侧边栏打开 **Docker 管理器**，选择本机引擎或 Docker CLI 已配置的 SSH、Unix 套接字上下文。默认安装会复用已有 Docker，未安装 Docker 也可使用其他工作区功能。
+
+![Docker 管理器，使用虚构的示例数据](docs/images/docker-zh.png)
+
+- 查看容器状态、CPU、内存和日志，打开终端，编辑文件，启停容器或保存为镜像。重建容器会丢失可写层的改动，长期变更请写入 Dockerfile 或持久卷。
+- 管理镜像、网络、卷和镜像仓库。先验证 Compose 配置再部署，回滚配置无法还原数据库。恢复卷会覆盖同名文件。
+- 在数据库页操作 PostgreSQL、MySQL/MariaDB、SQLite 和 MongoDB。容器内需要相应的客户端、备份工具和访问权限。Redis 支持查看概况。修改前请独立备份并验证恢复，终端命令没有自动备份。
+
+### 让 AI 协助管理
+
+打开容器 → **交给 AI** → **每次确认** → **带入对话**，检查草稿再发送。普通 Codex、Claude Code 和 Antigravity 对话中的 `docker_manage` 授权限于所选引擎、容器和本轮请求。
+
+![按容器授权，示例数据](docs/images/docker-ai-zh.png)
+
+**只读**允许查看状态、资源、近期日志和数据库结构。**每次确认**会对其他操作询问授权。**可编辑**允许读写文件、修改权限、备份和执行数据库命令。**完全许可**还可执行任意容器命令、启停容器和提交镜像。
+
+> 授权只约束此工具。拥有主机终端或 Docker 套接字权限的进程仍能直接操作引擎。数据库命令可能具有管理员权限，挂载目录可能暴露主机文件，日志和查询结果可能传给模型服务商。请限制访问，避免将工作区或 Docker API 暴露到公网。审计记录位于 `~/.local/state/lz12/docker/audit.jsonl`，不记录命令和 SQL 正文。请保护同目录下各上下文的明文备份和 Compose 配置。
+
+### 可选安装无 root Docker
+
+`LZ12_INSTALL_DOCKER=auto`（默认）或 `0` 跳过引擎安装。如需新装用户级引擎，使用普通账号执行以下命令。
+
+```bash
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.0/install.sh
+LZ12_INSTALL_DOCKER=rootless bash install.sh
+```
+
+适用于使用 systemd 的 Debian/Ubuntu（amd64、arm64）。需要 sudo 安装依赖和启用用户服务常驻，当前账号在 `/etc/subuid` 和 `/etc/subgid` 中各需至少 65,536 个从属 ID。脚本校验 Docker 仓库签名和包摘要，将引擎安装到 `~/.local/share/lz12/docker/`，并补装缺少的 Compose 和 Buildx 插件。无需加入 docker 组，也不开放 Docker TCP 端口。后续升级 LZ12 会复用引擎，Docker 版本需单独维护。
+
+```bash
+systemctl --user status lz12-docker
+~/.local/share/lz12/docker/bin/docker -H "unix:///run/user/$(id -u)/docker.sock" ps
+```
 
 ## 主要功能
 

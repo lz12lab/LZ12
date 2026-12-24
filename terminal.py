@@ -2,6 +2,8 @@ import os, sys, pty, select, signal, fcntl, termios, struct, json, base64
 pid,fd=pty.fork()
 if not pid:
     os.environ.update(TERM="xterm-256color",COLORTERM="truecolor")
+    if sys.argv[1:2]==["container"]:
+        os.execvp("docker",["docker",*sys.argv[3:],"exec","-it",sys.argv[2],"sh"])
     if sys.argv[1:2]==["openssh"]:
         os.execv("/usr/bin/ssh",["ssh","-tt","-F","/dev/null","-a","-x",
             "-o","StrictHostKeyChecking=yes","-o","HostKeyAlgorithms=ssh-ed25519",

@@ -1,0 +1,239 @@
+.dk {
+  background: var(--bg);
+  overflow: hidden;
+  min-height: 0;
+}
+.dk header {
+  padding: 0 16px;
+  gap: 8px;
+}
+.dk svg,
+.dk-tag svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.dk button,
+.dk-tag,
+.dk label,
+.dk summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.dk-tag,
+.dk-active,
+.dk .active,
+.dk button[aria-pressed='true'] {
+  background: var(--sel);
+}
+.dk-tag {
+  margin: 0 12px;
+}
+.dk-nav {
+  display: flex;
+  gap: 4px;
+  padding: 12px 20px;
+  overflow: auto;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+.dk-scroll {
+  overflow: auto;
+  flex: 1;
+}
+.dk-inner {
+  margin: 0 auto;
+  max-width: 1120px;
+  padding: 26px 32px 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.dk h2 {
+  font-size: 21px;
+  margin: 0 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.dk small,
+.dk p,
+.dk-empty span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.dk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+.dk-bar:not(.title, .dk-sub) button,
+.dk label,
+.dk select,
+.dk input:not([hidden]),
+.dk textarea,
+.dk-empty button {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 11px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+}
+.dk-bar button:hover,
+.dk .dk-bar button.active,
+.dk label:hover {
+  background: var(--hover);
+}
+.dk .dk-bar button.primary,
+.dk .primary,
+.dk-empty button {
+  background: var(--fg);
+  color: var(--bg);
+  padding: 9px 14px;
+}
+.dk button.primary:hover,
+.dk-empty button:hover {
+  background: var(--fg);
+  opacity: 0.8;
+}
+.dk input {
+  flex: 1;
+  min-width: 155px !important;
+}
+.dk textarea {
+  width: 100%;
+  min-height: 230px;
+  font-family: ui-monospace, monospace;
+  resize: vertical;
+  line-height: 1.65;
+}
+.dk-grid,
+.dk-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.dk-cards button {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  padding: 18px 20px;
+}
+.dk-cards strong {
+  font-size: 30px;
+  font-weight: 550;
+  line-height: 1.2;
+}
+.dk-row {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 13px 0;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.dk-row > :first-child {
+  flex: 1;
+  min-width: 180px;
+  overflow-wrap: anywhere;
+}
+.dk-row small {
+  display: block;
+  font-size: 12px;
+}
+.dk .dk-name {
+  text-align: left;
+  justify-content: flex-start;
+  white-space: normal;
+  gap: 12px;
+}
+.dk i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #aaa;
+  flex: none;
+}
+.dk i.up {
+  background: #20ab77;
+}
+.dk .dk-spark svg {
+  width: 98px;
+  height: 24px;
+  color: #23a982;
+}
+.dk-empty {
+  min-height: 260px;
+  background: var(--side);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: 18px;
+  text-align: center;
+  padding: 16px;
+}
+.dk-empty svg {
+  height: 32px;
+  width: 32px;
+  color: var(--muted);
+}
+.dk pre,
+.dk-error {
+  font:
+    13px/1.65 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--side);
+  border-radius: 14px;
+  padding: 16px;
+  max-height: 60vh;
+  overflow: auto;
+  margin: 0;
+}
+.dk-error {
+  color: #d44b47;
+}
+.dk-terminal {
+  display: flex;
+  min-height: 340px;
+  height: 60vh;
+}
+.dk details summary {
+  color: var(--muted);
+  margin: 8px 0;
+}
+@media (max-width: 740px) {
+  .dk-inner {
+    padding: 18px 14px 70px;
+  }
+  .dk-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+  .dk-nav {
+    padding: 8px;
+  }
+  .dk header select {
+    max-width: 115px;
+  }
+  .dk-row {
+    gap: 6px;
+  }
+  .dk .dk-bar {
+    gap: 5px;
+  }
+}

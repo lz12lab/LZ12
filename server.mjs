@@ -1,3 +1,4 @@
+import { dockerService, dockerTarget } from './docker.mjs'
 import { watchTailnet, trustedRequest } from './tailscale.mjs'
 import { compact, background } from './compact.mjs'
 import { trustedPeer } from './vault/peer.mjs'
@@ -181,9 +182,13 @@ for (const path of state.projects)
     teams
       .api(path, { op: 'roomIndex' })
       .catch(() => console.warn(translateUI('房间加载失败')))
+const containers = dockerService(dir),
+  dockerTurns = new Map()
 async function api(action, b) {
   const c = state.chats.find((x) => x.id === b.id)
   switch (action) {
+    case 'docker':
+      return containers(b)
     case 'roomDirectory': {
       const paths = state.projects.filter((p) => !offline.has(p))
       const results = await Promise.all(
@@ -613,6 +618,25 @@ async function api(action, b) {
       }
       const cwd = project(c?.path || b.path),
         agent = b.agent || c?.agent
+      if (b.dockerGrant) {
+        check(
+          ['codex', 'agy', 'claude'].includes(agent) && !b.review && !b.plan,
+          translateUI('请在普通编程对话中使用 Docker'),
+        )
+        const { ctx, target, level } = b.dockerGrant
+        check(
+          ['read', 'ask', 'edit', 'full'].includes(level) &&
+            typeof ctx === 'string',
+          translateUI('Docker 授权无效'),
+        )
+        const info = (await containers({ op: 'status', target, ctx })).result
+        check(info.id === target, translateUI('容器已变更'))
+        b.dockerGrant = {
+          ctx,
+          target,
+          level: b.mode === 'read' ? 'read' : level,
+        }
+      }
       const previous = c?.agent
       const switching = !!c && agent !== previous
       check(
@@ -836,10 +860,17 @@ async function api(action, b) {
             vaultContext,
           )
       if (session) connectionSessions.set(captureKey, { session, chat })
+      if (b.dockerGrant)
+        dockerTurns.set(captureKey, {
+          ...b.dockerGrant,
+          actor: chat.agent + ' · ' + chat.id,
+          signal: lifetime.signal,
+        })
       captures.set(captureKey, chat)
       function finish(error) {
         lifetime.abort()
         connectionSessions.delete(captureKey)
+        dockerTurns.delete(captureKey)
         captures.delete(captureKey)
         if (!error) {
           delete chat.pendingTransfer
@@ -1050,7 +1081,15 @@ server.on('upgrade', (req, socket, head) => {
         const cwd = hostShell ? home : project(url.searchParams.get('path'))
         const args = [root + '/terminal.py']
         if (hostShell) {
-          if (url.searchParams.get('mode') === 'openssh') {
+          if (url.searchParams.get('mode') === 'container') {
+            const target = url.searchParams.get('target')
+            check(/^[0-9a-f]{64}$/.test(target))
+            args.push(
+              'container',
+              target,
+              ...dockerTarget(url.searchParams.get('ctx') || 'local'),
+            )
+          } else if (url.searchParams.get('mode') === 'openssh') {
             const [kind, key] = fs
               .readFileSync('/etc/ssh/ssh_host_ed25519_key.pub', 'utf8')
               .trim()
@@ -1100,6 +1139,36 @@ http
         check(body.length < 500000)
       }
       const b = JSON.parse(body)
+      if (b.name === 'docker_manage') {
+        const grant = dockerTurns.get(b.captureKey),
+          owner = captures.get(b.captureKey),
+          job = jobs.get(owner?.id)
+        check(
+          grant &&
+            owner?.busy &&
+            owner.path === b.project &&
+            job?.pid &&
+            !grant.signal.aborted,
+          translateUI('请在 Docker 管理器中为本轮选择一个容器'),
+        )
+        check(
+          trustedPeer(req.socket, job.pid),
+          translateUI('无法核对 Docker 调用进程'),
+        )
+        const { result } = await containers(
+          { ...b.arguments, target: grant.target, ctx: grant.ctx },
+          {
+            ...grant,
+            approve: async (label) =>
+              (await job.confirmConnector(label)) &&
+              !res.destroyed &&
+              jobs.get(owner.id) === job,
+          },
+        )
+        return res.end(
+          JSON.stringify({ content: [{ type: 'text', text: result }] }),
+        )
+      }
       if (b.channel === 'lz12') {
         const ctx = connectionSessions.get(b.captureKey)
         check(

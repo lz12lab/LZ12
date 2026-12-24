@@ -34,3 +34,9 @@ __pycache__/
 **/Cookies
 **/Login Data
 **/Local State
+
+# Local Docker authentication, audit records and user data
+**/.docker/
+**/docker/audit.jsonl
+**/docker/*/backups/
+**/docker/*/stacks/

@@ -1,3 +1,5 @@
+import DockerManager from './DockerManager'
+import { Container } from 'lucide-react'
 import Resources from './Resources'
 import { translateUI } from './i18n.mjs'
 import { tr, label as vaultLabel } from '../vault/locale.mjs'
@@ -630,6 +632,25 @@ function App() {
   const [handoff, stage] = use(null),
     [preview, previewSet] = use(null)
   const narrow = () => innerWidth < 820
+  const [dockerOn, openDocker] = use(location.hash === '#docker'),
+    [dockerGrant, grantDocker] = use(null)
+  function dockerView(on) {
+    openDocker(on)
+    open('')
+    dialog('')
+    if (on && narrow()) sidebar(false)
+    history.replaceState(
+      null,
+      '',
+      on
+        ? '#docker'
+        : roomView
+          ? '#room/' + roomView
+          : id
+            ? '#chat/' + id
+            : location.pathname,
+    )
+  }
   const [sshOn, setSSH] = use(location.hash === '#ssh'),
     [opened, keepSSH] = use(location.hash === '#ssh')
   function toggleSSH(on) {
@@ -721,6 +742,8 @@ function App() {
   const [teamOpen, setTeamOpen] = use(!!roomView)
   const roomDrafts = useRef(new Map())
   function visitRoom(next, record = true, p = cwd) {
+    openDocker(false)
+    grantDocker(null)
     if (record) {
       stack.current.push({ id, path: cwd, room: roomView })
       setFuture([])
@@ -798,6 +821,7 @@ function App() {
   const selectedKey = chosenKey?.scope === keyScope ? chosenKey.item : null
   useEffect(() => {
     chooseKey(null)
+    grantDocker(null)
     dialog((m) => (m === 'vaultPicker' ? '' : m))
   }, [keyScope])
   const models =
@@ -906,7 +930,7 @@ function App() {
   }, [chat, tab])
   useEffect(() => {
     function keys(e) {
-      if (sshOn) return
+      if (sshOn || dockerOn) return
       if (e.target.closest?.('.xterm,.screen') || e.isComposing) return
       if ((e.metaKey || e.ctrlKey) && !modal) {
         const k = e.key.toLowerCase()
@@ -1264,6 +1288,8 @@ function App() {
     dialog('')
   }
   function go(c, p = c?.path || cwd, record = true) {
+    openDocker(false)
+    grantDocker(null)
     stage(null)
     previewSet(null)
     setRoomView('')
@@ -1372,6 +1398,8 @@ function App() {
       return flash(translateUI('对话已变化，请重新交接'))
     }
     if (chat?.busy && content.trim() && !sending) {
+      if (dockerGrant?.scope === keyScope)
+        return flash(translateUI('请等待当前任务结束再发送容器授权'))
       if (selectedKey)
         return flash(translateUI('请等待当前任务完成后再发送密钥引用'))
       if (files.length)
@@ -1411,6 +1439,10 @@ function App() {
         ),
       )
       const r = await api('send', {
+        dockerGrant:
+          !review && content === text && dockerGrant?.scope === keyScope
+            ? dockerGrant
+            : undefined,
         vaultRef: !review && content === text ? selectedKey : undefined,
         id: chat?.id,
         path: cwd,
@@ -1432,6 +1464,7 @@ function App() {
       draftsRef.current.delete(id || cwd)
       history.replaceState(null, '', '#chat/' + r.id)
       select(r.id)
+      grantDocker(null)
       chooseKey(null)
       type('')
       attach([])
@@ -1666,6 +1699,13 @@ function App() {
                 <SquarePen />
                 {translateUI('新聊天')}
               </button>
+              <button
+                className={dockerOn ? 'dk-active' : ''}
+                onClick={() => dockerView(true)}
+              >
+                <Container />
+                {translateUI('Docker 管理器')}
+              </button>
               {pinned.filter((k) => links[k]).map(selectedLink)}
               {picker(
                 'moremenu',
@@ -1779,7 +1819,31 @@ function App() {
           </aside>
         </>
       )}
-      <div className="workspace">
+      {dockerOn && (
+        <DockerManager
+          cwd={cwd}
+          back={() => dockerView(false)}
+          side={() => sidebar(!side)}
+          send={(g, t) => {
+            if (!cwd) return flash(translateUI('请先选择项目'))
+            if (plan) return flash(translateUI('请先退出计划模式，再选择容器'))
+            if (chat?.busy)
+              return flash(translateUI('请等待当前对话结束或新建对话'))
+            if (roomView || active === 'muse')
+              return flash(
+                translateUI('请先打开 Codex、Claude 或 Antigravity 普通对话'),
+              )
+            grantDocker({ ...g, scope: keyScope })
+            type(text ? text + '\n' + t : t)
+            dockerView(false)
+            setTimeout(() => input.current?.focus(), 100)
+          }}
+        />
+      )}
+      <div
+        className="workspace"
+        style={dockerOn ? { display: 'none' } : undefined}
+      >
         <header>
           {!side && (
             <Icon
@@ -2080,6 +2144,20 @@ function App() {
                   </button>
                 )}
                 <div className="composer">
+                  {dockerGrant?.scope === keyScope && (
+                    <button
+                      className="dk-tag"
+                      onClick={() => grantDocker(null)}
+                    >
+                      <Container size={15} />
+                      {dockerGrant.name}
+                      {translateUI('· 仅本轮 ·')}
+                      {mode === 'read'
+                        ? translateUI('只读')
+                        : dockerGrant.label}{' '}
+                      ×
+                    </button>
+                  )}
                   {selectedKey && (
                     <div className="attachments">
                       <button

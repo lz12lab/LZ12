@@ -11,13 +11,13 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.6.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.0/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.6.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -135,6 +135,42 @@ Choose the other assistant in the composer after the current task and queue fini
 
 Each assistant keeps its own native session. Returning to an assistant can restore its previous context. Coding assistants receive project memory and the current request. Muse AI receives the selected handoff and request. Attachments from previous turns are referenced by path in full handoffs. Review logs for secrets and check your model's context limit.
 
+## Docker Manager
+
+Open **Docker Manager** in the sidebar. Choose the local engine or an SSH or Unix socket context configured in the Docker CLI. The default installer reuses an available Docker installation. The rest of LZ12 also works without Docker.
+
+![Docker Manager with synthetic demo services](docs/images/docker.png)
+
+- Check container health, CPU, memory and logs. Open a terminal, edit files, restart a service or commit an image. Recreating a container discards writable-layer changes. Use a Dockerfile or a volume for lasting changes.
+- Manage images, registries, networks and volumes. Validate Compose files before deploying. Configuration rollback cannot restore database contents. Volume restores overwrite matching files.
+- Work with PostgreSQL, MySQL/MariaDB, SQLite and MongoDB using the clients, backup tools and permissions available inside the container. Redis has an overview. Make an independent backup and test recovery before editing data. Terminal commands have no automatic backup.
+
+### Delegate a container to an assistant
+
+Open a container, choose **Ask AI → Ask each time → Add to chat**, review the draft and send it. In regular Codex, Claude Code and Antigravity chats, the `docker_manage` grant covers the selected engine and container for one turn.
+
+![Per-container AI permissions with synthetic data](docs/images/docker-ai.png)
+
+**Read only** covers status, resource usage, recent logs and database schema. **Ask each time** prompts before other actions. **Can edit** allows file reads, writes, permission changes, backups and database commands. **Full access** adds arbitrary container commands, lifecycle actions and image commits.
+
+> Grants apply only to this tool. Processes with host shell or Docker socket access may still operate the engine directly. Database commands can carry administrator privileges, mounts may expose host files, and logs or query results may reach your model provider. Keep the workspace and Docker API off the public internet. The audit log at `~/.local/state/lz12/docker/audit.jsonl` omits raw commands and SQL. Protect the plaintext backups and Compose files stored per context under the same directory.
+
+### Optional rootless engine
+
+Use the following command as a regular user to install a user-level engine.
+
+```bash
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.0/install.sh
+LZ12_INSTALL_DOCKER=rootless bash install.sh
+```
+
+This option targets systemd-based Debian and Ubuntu on amd64 and arm64. It needs sudo for dependencies and user lingering, plus at least 65,536 subordinate IDs each in `/etc/subuid` and `/etc/subgid`. The installer verifies the Docker repository signature and package hashes, installs the engine under `~/.local/share/lz12/docker/` and adds missing Compose and Buildx plugins. It does not add you to the docker group or expose a Docker TCP port. LZ12 upgrades reuse the engine. Maintain its version separately.
+
+```bash
+systemctl --user status lz12-docker
+~/.local/share/lz12/docker/bin/docker -H "unix:///run/user/$(id -u)/docker.sock" ps
+```
+
 ## Workspace tools
 
 - **Project files** — create, edit, move, upload and download files. Restore trash items or permanently delete a selection.
@@ -191,6 +227,7 @@ Set these variables when running the downloaded installer with Bash.
 | `LZ12_TS_PEERS` | Prompt | Comma-separated client IPv4 addresses |
 | `LZ12_PORT` | `3002` | Pick a free loopback port |
 | `LZ12_SERVICE` | `1` | Set to `0` for foreground launch only |
+| `LZ12_INSTALL_DOCKER` | `auto` | `auto` or `0` skip engine installation. Use `rootless` or `1` to install a user service |
 | `LZ12_INSTALL_CLI` | `1` | Set to `0` to manage all three CLIs yourself |
 | `LZ12_INSTALL_MUSE` | `0` | Set to `1` to install the optional Muse AI pairing service |
 | `LZ12_INSTALL_BROWSER` | `1` | Set to `0` to skip Chrome and its desktop packages |
