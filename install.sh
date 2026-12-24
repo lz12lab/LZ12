@@ -2,7 +2,7 @@
 # LZ12 user installer. Run as the account that will own the workspace.
 set -Eeuo pipefail
 umask 077
-version=v1.4.0
+version=v1.5.0
 root="$HOME/.local/share/lz12"
 base="$HOME/.local/bin"
 port=${LZ12_PORT:-3002}
@@ -17,6 +17,34 @@ if [[ -e "$HOME/.config/systemd/user/lz12.service" && ! -f "$root/.installed" ]]
 fi
 if [[ ! -f "$root/.installed" ]] && (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
   fail 'Port in use. Set LZ12_PORT to a free port.'
+fi
+access=${LZ12_ACCESS:-}
+trusted=${LZ12_TS_PEERS:-}
+config=
+previous=local
+if [[ -f "$root/access" ]]; then
+  read -r previous stored < "$root/access"
+fi
+prompt() {
+  [[ -t 1 ]] && ( : </dev/tty ) 2>/dev/null || return 1
+  read -r -p "$1" "$2" </dev/tty
+}
+if [[ -z "$access" ]]; then
+  if [[ -t 1 ]]; then
+    printf 'Access / 访问方式\n  1. Local only / 仅本机\n  2. SSH tunnel / SSH 隧道\n  3. Tailscale (recommended for remote use) / 远程访问推荐\n'
+    prompt "Select / 选择 [$previous]: " access || access=''
+  fi
+  access=${access:-$previous}
+fi
+case "$access" in
+  local|1) access=local ;;
+  ssh|2) access=ssh ;;
+  tailscale|3) access=tailscale ;;
+  *) fail 'Choose local, ssh or tailscale.' ;;
+esac
+if [[ $access != tailscale && -n $trusted ]]; then fail 'Set LZ12_ACCESS=tailscale to specify peers.'; fi
+if [[ $previous == tailscale && ${LZ12_SERVICE:-1} != 1 ]] && systemctl --user is-active --quiet lz12.service 2>/dev/null; then
+  fail 'The live listener needs a restart. Run with LZ12_SERVICE=1.'
 fi
 for tool in curl tar xz sha256sum git python3; do
   if ! command -v "$tool" >/dev/null; then
@@ -107,6 +135,64 @@ fi
 for tool in codex claude; do
   if [[ ${LZ12_INSTALL_CLI:-1} == 1 ]]; then "$tool" --version; fi
 done
+if [[ $access == tailscale ]]; then
+  echo 'Only select your own devices. They will have shell and file access without a separate login.'
+  echo '仅选择你本人的设备。授权设备可直接访问终端和文件，无需网页登录。'
+  fresh=0
+  if ! command -v tailscale >/dev/null; then
+    [[ ! -d /var/lib/tailscale && ! -e /var/run/tailscale/tailscaled.sock ]] &&
+      ! command -v tailscaled >/dev/null || fail 'Existing Tailscale installation detected. Restore its CLI first.'
+    fetch https://tailscale.com/install.sh "$stage/tailscale.sh"
+    sh "$stage/tailscale.sh" </dev/null
+    sudo systemctl enable --now tailscaled
+    fresh=1
+  fi
+  ts=$(type -P tailscale)
+  [[ $ts == /* ]] || fail 'Tailscale CLI must have an absolute path.'
+  status_file=$stage/status.json
+  ts_state() {
+    "$ts" status --json > "$status_file" 2>/dev/null || :
+    node tailscale.mjs state "$status_file" 2>/dev/null || echo unavailable
+  }
+  for attempt in {1..15}; do
+    state=$(ts_state)
+    case $state in Starting|unavailable|NoState) sleep 1 ;; *) break ;; esac
+  done
+  case $state in
+    Running) echo 'Reusing the connected Tailscale node.' ;;
+    NeedsLogin)
+      echo 'Open the login link or scan the QR code. Keep it private.'
+      if ((fresh)); then
+        sudo "$ts" up --qr --accept-dns=false --accept-routes=false --timeout=5m
+      else
+        sudo "$ts" up --qr --timeout=5m
+      fi ;;
+    NeedsMachineAuth) echo 'Approve this device in the Tailscale admin console.' ;;
+    *) fail "Tailscale state: $state. Start the node yourself and retry. Existing network preferences were left alone." ;;
+  esac
+  for attempt in {1..150}; do
+    state=$(ts_state)
+    [[ $state == Running ]] && break
+    sleep 2
+  done
+  [[ $state == Running ]] || fail 'Tailscale is not connected. Check device approval and retry.'
+  node tailscale.mjs list "$status_file"
+  if [[ -z $trusted && $previous == tailscale && -n ${stored:-} ]]; then
+    echo 'Keeping previously authorized device IDs. Set LZ12_TS_PEERS to replace them.'
+    config=$(node tailscale.mjs reuse "$status_file" "$stored" "$ts")
+  else
+    if [[ -z $trusted ]]; then
+      prompt 'Trusted client IPv4(s), comma-separated / 授权设备 IP（逗号分隔）: ' trusted || fail 'Set LZ12_TS_PEERS to trusted client IPs.'
+    fi
+    config=$(node tailscale.mjs save "$status_file" "$trusted" "$ts")
+  fi
+  tailip=$(node -p 'JSON.parse(process.argv[1]).host' "$config")
+  rm -f -- "$status_file"
+  if (( !fresh )) && ! systemctl is-enabled --quiet tailscaled 2>/dev/null; then
+    echo 'Existing tailscaled is not enabled at boot. Its startup policy was preserved.'
+  fi
+fi
+printf '%s %s\n' "$access" "${config:-}" > "$stage/access"
 # Capture only executable locations. Never persist the installing shell's environment.
 paths="$root/node/bin:$root/cli/bin:$base"
 for tool in codex claude agy; do
@@ -116,6 +202,7 @@ done
   echo '#!/usr/bin/env bash'
   printf 'export PATH=%q:"$PATH"\n' "$paths"
   printf 'export PORT=%q LZ12_HOST=127.0.0.1 LZ12_PEER=127.0.0.1\n' "$port"
+  printf 'export LZ12_TAILNET=%q\n' "${config:-}"
   echo 'cd "$HOME/.local/share/lz12/app" || exit 1'
   echo 'if [[ "${LZ12_HEADLESS:-0}" != 1 && -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]] && command -v xvfb-run >/dev/null && command -v xauth >/dev/null; then exec xvfb-run -a node server.mjs; fi'
   echo 'exec node server.mjs'
@@ -125,6 +212,14 @@ cd "$root"
 if [[ -d app ]]; then mv app "previous-$(date +%s)-$$"; fi
 mv "$stage/app" app
 mv "$stage/launcher" "$base/lz12"
+mv "$stage/access" "$root/access"
+instructions() {
+  case $access in
+    ssh) echo "On the client run: ssh -N -L $port:127.0.0.1:$port $(id -un)@SERVER" ;;
+    tailscale) echo "Trusted devices / 授权设备访问: http://$tailip:$port/"
+      echo "Keep Tailscale connected. Vault and Muse pairing still require loopback." ;;
+  esac
+}
 if [[ ${LZ12_SERVICE:-1} == 1 && -d /run/systemd/system ]] && command -v systemctl >/dev/null; then
   account=$(id -un)
   export XDG_RUNTIME_DIR="/run/user/$UID"
@@ -161,14 +256,20 @@ UNIT
   systemctl --user restart lz12.service
   systemctl --user is-enabled --quiet lz12.service
   for attempt in {1..30}; do
-    if systemctl --user is-active --quiet lz12.service && curl --max-time 2 -fsS --noproxy '*' "http://127.0.0.1:$port/" 2>/dev/null | grep -q '<title>LZ12</title>'; then
+    if systemctl --user is-active --quiet lz12.service && curl --max-time 2 -fsS -D "$stage/health" --noproxy '*' "http://127.0.0.1:$port/" 2>/dev/null | grep -q '<title>LZ12</title>'; then
+      if [[ $access == tailscale ]] && ! grep -qi '^X-LZ12-Tailnet: ready' "$stage/health"; then
+        sleep 1
+        continue
+      fi
       printf 'LZ12 is running at http://127.0.0.1:%s/\n' "$port"
+      instructions
       exit 0
     fi
     sleep 1
   done
-  fail 'Startup failed. Check journalctl --user -u lz12.service.'
+  fail 'Listener not ready. Check journalctl --user -u lz12.service.'
 else
   echo "Automatic startup is disabled or systemd is unavailable."
   echo "Installed. Start with $base/lz12 and open http://127.0.0.1:$port/"
+  instructions
 fi

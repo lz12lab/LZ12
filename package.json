@@ -1,10 +1,10 @@
 {
   "name": "lz12",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Self-hosted agent rooms for Codex, Claude Code, Antigravity and Muse AI",
   "main": "server.mjs",
   "scripts": {
-    "test": "node --check server.mjs && node --check agents.mjs && node --check browser-mcp.mjs && node --check vault/server.mjs && npm run build && node connector-test.mjs",
+    "test": "node --check server.mjs && node --check agents.mjs && node --check browser-mcp.mjs && node --check vault/server.mjs && npm run build && node connector-test.mjs && node --test tailscale-test.mjs",
     "build": "vite build && vite build vault",
     "start": "node server.mjs",
     "regression": "node team-test.mjs && node antigravity-test.mjs && node handoff-test.mjs --en && node handoff-test.mjs && node --test vault/test.mjs && node rooms-test.mjs && node relay-test.mjs && node compact-test.mjs && node muse-test.mjs",

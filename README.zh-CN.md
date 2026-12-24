@@ -11,20 +11,20 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI、Claude Code、Google 
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.4.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.5.0/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.4.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.5.0/install.sh
 less install.sh
 bash install.sh
 ```
 
 脚本会检查基础依赖，将校验过的 Node.js 24 独立安装在 `~/.local/share/lz12/node`，按需安装缺少的 CLI 和 Playwright Chromium，构建应用，并在用户级 systemd 可用时启动服务。缺少系统软件包时可能需要 sudo。没有 systemd 时，运行 `~/.local/bin/lz12` 启动。
 
-1. 在安装机器打开 [http://127.0.0.1:3002](http://127.0.0.1:3002)。
+1. 选择访问方式（见[远程使用](#远程使用)）。仅本机模式请在安装机器打开 [http://127.0.0.1:3002](http://127.0.0.1:3002)。
 2. 打开终端，按需运行 `codex login`、`claude auth login` 或 `agy login --no-browser`。远程主机上的 Codex 可尝试 `codex login --device-auth`。完成后在设置里刷新账号状态。如果 Codex 模型列表为空，在终端运行一次 `codex` 后刷新。
 3. 打开个人目录下的可信文件夹，选择助手、模型和权限等级，开始对话。
 
@@ -65,7 +65,26 @@ LZ12 在本地增量提取目标、决定、进度和待办线索，配合近期
 
 ### 远程使用
 
-**请保持本地监听。** 应用提供整机终端及文件访问，没有独立的网页登录认证。任何能访问该端口的人都可能以运行服务的用户身份操作主机。避免使用多人共享主机、公开端口或未认证的反向代理。
+**安装时选择访问方式。** 首次安装回车默认仅本机访问。升级默认沿用原模式和设备授权。无交互终端时可设置 `LZ12_ACCESS=local`、`ssh` 或 `tailscale`。前两项仅监听本机回环地址，SSH 模式会打印隧道命令，保留现有 SSH 配置。
+
+### Tailscale
+
+1. 先让手机或电脑加入自己的 Tailscale 网络。服务器安装时选 **3**。若未安装 Tailscale，脚本会调用[官方 Linux 安装程序](https://tailscale.com/install.sh)，启用新服务的开机自启，首次登录时关闭接收 DNS 配置和子网路由。已在线的节点直接复用，已暂停的节点和原有自启设置保持不变。
+2. 首次登录请打开终端中的私密链接或扫描二维码，按需在管理后台批准设备。然后从列表选择允许访问的**客户端** IPv4，多个地址用英文逗号分隔。请确保 Tailscale 访问策略允许访问工作台端口，安装器不会修改策略。
+3. 在授权设备上打开终端显示的 `http://<服务器的 Tailscale IP>:3002/`。使用数字 IPv4 地址，传输由 Tailscale 加密。服务器需要标准 Linux `tailscale0` 网卡。
+
+**请只授权个人设备。** LZ12 没有独立的网页登录认证，能使用授权设备的人也能操作主机终端和文件。避免共享主机、公开转发、Funnel 或未认证的反向代理。额外监听端口约每 15 秒根据本机 Tailscale 状态核对服务器节点 ID、客户端 IP 与节点 ID。校验失败时暂停远程访问，保留本机入口。断开连接不会取消运行中的任务。
+
+重新运行下载的脚本并指定客户端 IP，可替换整个授权列表。改选 **1** 可关闭远程入口，Tailscale 仍保留并维持连接。手动启动的工作台需重启才能生效。以下命令按需二选一，示例地址请替换成自己的设备地址。
+
+```bash
+LZ12_ACCESS=tailscale LZ12_TS_PEERS='100.100.10.2,100.100.10.3' bash install.sh
+LZ12_ACCESS=local bash install.sh
+```
+
+密钥仓库、Muse 配对和 OAuth 回调仍保留在本机。使用这些功能时请通过下面的隧道打开回环地址上的工作台。
+
+### SSH 隧道
 
 在自己的电脑上建立 SSH 隧道，将下方目标替换为实际账号和服务器。
 

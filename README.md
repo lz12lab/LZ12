@@ -11,13 +11,13 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.4.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.5.0/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.4.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.5.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -26,7 +26,7 @@ bash install.sh
 2. Sign into the CLI you want to use. In the LZ12 terminal run `codex login`, `claude auth login` or `agy login --no-browser`. For a remote Codex host, use `codex login --device-auth` if available. Check **Settings → Assistant accounts** after sign-in. If the Codex model list is empty, run `codex` once in the terminal, then refresh.
 3. Open a trusted project folder under your home directory. Select an assistant, model and permission level before sending your first request.
 
-The installer checks prerequisites, installs a checksum-verified private Node.js 24 runtime under `~/.local/share/lz12/node`, builds from the lockfile, installs missing CLIs and downloads Playwright Chromium. It may request sudo for missing system packages. It never signs into your accounts. On a server it uses Xvfb when available, otherwise Chromium can run headless.
+The installer checks prerequisites, installs a checksum-verified private Node.js 24 runtime under `~/.local/share/lz12/node`, builds from the lockfile, installs missing CLIs and downloads Playwright Chromium. It may request sudo for missing system packages. Sign in to AI providers separately. On a server it uses Xvfb when available, otherwise Chromium can run headless.
 
 ### Agent rooms
 
@@ -65,7 +65,26 @@ The installer downloads Antigravity CLI 1.6.3 for Linux x64 or ARM64 if missing 
 
 ### Remote access
 
-**Keep LZ12 on loopback.** This is a single-user application with a host shell, file access and no application login. Anyone with access to its HTTP endpoint can act as the service account. Avoid shared hosts, public port forwarding and unauthenticated proxies.
+**Choose access during installation.** Press Enter for local access on a new installation. Upgrades keep the previous mode and device selection by default. Without a terminal, set `LZ12_ACCESS=local`, `ssh` or `tailscale`. The first two modes listen only on loopback. SSH mode prints a tunnel command and leaves your SSH server unchanged.
+
+### Tailscale
+
+1. Connect your phone or computer to your tailnet. Choose **3** on the server. LZ12 uses the [official Linux installer](https://tailscale.com/install.sh) if Tailscale is missing, enables the new daemon at boot and requests no DNS changes or subnet routes on first login. It reuses a running node and leaves stopped nodes and existing startup settings alone.
+2. For a new login, open the private URL or scan the QR code, then approve the device if your network requires it. Select one or more **client** IPv4 addresses from the list, separated by commas. Allow access to the workspace port in your tailnet policy. The installer does not edit access policies.
+3. On a selected device open the printed `http://<server-tailnet-ip>:3002/` address. The transport is encrypted by Tailscale. Use the numeric IPv4 address. The server needs a standard Linux `tailscale0` interface.
+
+**Only trust personal devices.** LZ12 has no separate web login. Anyone on an approved device can use the host shell and files. Do not use a shared host, public forwarding, Funnel or an unauthenticated proxy. The additional listener checks the server ID and client IP/ID pairs against local Tailscale status about every 15 seconds. Loss of verification pauses remote access while loopback stays available. Closing a connection does not cancel running tasks.
+
+To replace the entire device list, supply your own client IPs when rerunning the downloaded script. Choose one of these commands. To remove remote access, choose **1**. This keeps Tailscale installed and connected. Restart any manually launched workspace for changes to apply.
+
+```bash
+LZ12_ACCESS=tailscale LZ12_TS_PEERS='100.100.10.2,100.100.10.3' bash install.sh
+LZ12_ACCESS=local bash install.sh
+```
+
+The vault, Muse pairing and OAuth callbacks stay on loopback. Use the tunnel below and open the loopback workspace for those flows.
+
+### SSH tunnel
 
 From your computer, replace the SSH destination below with your own.
 
@@ -156,6 +175,8 @@ Set these variables when running the downloaded installer with Bash.
 
 | Variable | Default | Use |
 | --- | --- | --- |
+| `LZ12_ACCESS` | `local` | Choose local, ssh or tailscale on first install |
+| `LZ12_TS_PEERS` | Prompt | Comma-separated client IPv4 addresses |
 | `LZ12_PORT` | `3002` | Pick a free loopback port |
 | `LZ12_SERVICE` | `1` | Set to `0` for foreground launch only |
 | `LZ12_INSTALL_CLI` | `1` | Set to `0` to manage all three CLIs yourself |

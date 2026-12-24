@@ -1,3 +1,4 @@
+import { watchTailnet, trustedRequest } from './tailscale.mjs'
 import { compact, background } from './compact.mjs'
 import { trustedPeer } from './vault/peer.mjs'
 import {
@@ -921,10 +922,15 @@ setInterval(async () => {
     sync()
   }
 }, 15000).unref()
+let tailnet
+const localHost = (req) => req.socket.localAddress
+const requestOrigin = (req) => 'http://' + localHost(req) + ':' + port
+// The second listener checks its own node allowlist before forwarding events.
 const allowed = (req) =>
-  peers.has(req.socket.remoteAddress) &&
-  req.headers.host === host + ':' + port &&
-  (!req.headers.origin || req.headers.origin === origin)
+  (trustedRequest(req) ||
+    (localHost(req) === host && peers.has(req.socket.remoteAddress))) &&
+  req.headers.host === localHost(req) + ':' + port &&
+  (!req.headers.origin || req.headers.origin === requestOrigin(req))
 const server = http.createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Frame-Options', 'DENY')
@@ -932,15 +938,17 @@ const server = http.createServer(async (req, res) => {
   res.setHeader(
     'Content-Security-Policy',
     "default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob: data: https:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://" +
-      host +
+      localHost(req) +
       ':' +
       port,
   )
   if (!allowed(req)) return res.writeHead(403).end()
+  if (tailnet?.ready() && !trustedRequest(req))
+    res.setHeader('X-LZ12-Tailnet', 'ready')
   try {
-    const url = new URL(req.url, origin)
+    const url = new URL(req.url, requestOrigin(req))
     if (req.method === 'GET' && url.pathname === '/vault') {
-      const location = vaultAddress()
+      const location = localHost(req) === host && vaultAddress()
       if (!location)
         return res
           .writeHead(503)
@@ -1025,9 +1033,10 @@ const server = http.createServer(async (req, res) => {
 })
 const ws = new WebSocketServer({ noServer: true, maxPayload: 1000000 })
 server.on('upgrade', (req, socket, head) => {
-  if (!allowed(req) || req.headers.origin !== origin) return socket.destroy()
+  if (!allowed(req) || req.headers.origin !== requestOrigin(req))
+    return socket.destroy()
   ws.handleUpgrade(req, socket, head, (w) => {
-    const url = new URL(req.url, origin)
+    const url = new URL(req.url, requestOrigin(req))
     if (url.pathname === '/events') {
       watchers.add(w)
       w.send(JSON.stringify(state))
@@ -1377,6 +1386,9 @@ http
   .listen(sock)
 server.listen(port, host, () => {
   console.log('LZ12 listening ' + origin)
+  if (process.env.LZ12_TAILNET && host === '127.0.0.1') {
+    tailnet = watchTailnet(server, port, JSON.parse(process.env.LZ12_TAILNET))
+  }
   if (host === '127.0.0.1' && process.env.LZ12_VAULT !== '0')
     startVault(dir, Number(process.env.LZ12_VAULT_PORT || port + 1), () => {
       projectList = null
@@ -1384,6 +1396,7 @@ server.listen(port, host, () => {
     })
 })
 process.on('SIGTERM', () => {
+  tailnet?.stop()
   teams.shutdown()
   for (const j of jobs.values()) j.stop()
   save()
