@@ -200,9 +200,11 @@ export function launch(chat, opts, update, finish) {
     seq = 0,
     finalError = '',
     timed,
-    block = 0
+    block = 0,
+    messageId
   const pending = new Map(),
-    items = new Map()
+    items = new Map(),
+    streamed = new Set()
   const kill = (signal) => {
     try {
       if (child.pid) process.kill(-child.pid, signal)
@@ -514,13 +516,19 @@ export function launch(chat, opts, update, finish) {
       update()
     }
     const e = x.event
-    if (e?.type === 'message_start') block++
+    if (e?.type === 'message_start') {
+      block++
+      messageId = e.message?.id
+    }
+    if (e?.delta?.text) streamed.add(messageId)
     if (e?.delta?.text)
       emit(block + ':' + e.index, 'assistant', e.delta.text, true)
     if (x.type === 'assistant')
       x.message.content.forEach((c, i) => {
-        if (c.type === 'text' && !items.has(block + ':' + i))
-          emit(block + ':' + i, 'assistant', c.text)
+        // The CLI sends one event per content block, so `i` is not the
+        // streamed block index. Match on the message id instead.
+        if (c.type === 'text' && !streamed.has(x.message.id))
+          emit(x.uuid + ':' + i, 'assistant', c.text)
         if (c.type === 'tool_use')
           emit(
             c.id,

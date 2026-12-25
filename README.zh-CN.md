@@ -11,13 +11,13 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI、Claude Code、Google 
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.1/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.1/install.sh
 less install.sh
 bash install.sh
 ```
@@ -161,7 +161,7 @@ Debian 和 Ubuntu 安装脚本优先复用已安装的官方 Chrome 稳定版。
 `LZ12_INSTALL_DOCKER=auto`（默认）或 `0` 跳过引擎安装。如需新装用户级引擎，使用普通账号执行以下命令。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.1/install.sh
 LZ12_INSTALL_DOCKER=rootless bash install.sh
 ```
 

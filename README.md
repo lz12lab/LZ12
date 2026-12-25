@@ -11,13 +11,13 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.1/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.1/install.sh
 less install.sh
 bash install.sh
 ```
@@ -160,7 +160,7 @@ Open a container, choose **Ask AI → Ask each time → Add to chat**, review th
 Use the following command as a regular user to install a user-level engine.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.1/install.sh
 LZ12_INSTALL_DOCKER=rootless bash install.sh
 ```
 
