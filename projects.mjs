@@ -1,4 +1,5 @@
 import { translateUI } from './i18n.mjs'
+import { customName } from './custom.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID, createHash } from 'node:crypto'
@@ -102,7 +103,9 @@ function transcript(c) {
               .flatMap((m) => [m.from, m.agent])
               .filter(Boolean)
               .map((x) =>
-                x === 'muse'
+                x === 'custom'
+                  ? translateUI('自定义模型')
+                  : x === 'muse'
                   ? 'Muse AI'
                   : x === 'agy'
                     ? 'Antigravity'
@@ -112,7 +115,9 @@ function transcript(c) {
               ),
           ),
         ].join(' / ')
-      : c.agent === 'muse'
+      : c.agent === 'custom'
+        ? customName(c.model) || translateUI('自定义模型')
+        : c.agent === 'muse'
         ? 'Muse AI'
         : c.agent === 'agy'
           ? 'Antigravity'
@@ -126,7 +131,9 @@ function transcript(c) {
       lines.push(
         '---',
         translateUI('交接给 ') +
-          (m.agent === 'muse'
+          (m.agent === 'custom'
+            ? customName(m.model) || translateUI('自定义模型')
+            : m.agent === 'muse'
             ? 'Muse AI'
             : m.agent === 'agy'
               ? 'Antigravity'
@@ -241,7 +248,7 @@ export function projectStore(state, dir) {
         !c.id ||
         c.id + '.json' !== f ||
         !Array.isArray(c.messages) ||
-        !['codex', 'claude', 'agy', 'muse'].includes(c.agent)
+        !['codex', 'claude', 'agy', 'muse', 'custom'].includes(c.agent)
       )
         throw Error(translateUI('会话格式无效 ') + f)
       if (state.chats.some((v) => v.id === c.id && v.path === p)) continue

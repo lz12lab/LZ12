@@ -1,3 +1,4 @@
+import { translateUI } from './i18n.mjs'
 import fs from 'node:fs'
 import { stripVTControlCharacters } from 'node:util'
 
@@ -143,7 +144,9 @@ export function acpClient({
   ready,
   servers,
   instructions,
+  custom,
 }) {
+  const agent = custom ? translateUI('自定义模型') : 'Antigravity'
   let seq = 0,
     block = 0,
     streaming = false,
@@ -165,9 +168,13 @@ export function acpClient({
       if (x.error)
         req.reject(
           Error(
-            x.error.code === -32000
+            x.error.code === -32000 && !custom
               ? 'Sign in with agy login --no-browser'
-              : String(x.error.message || 'Antigravity error').slice(0, 500),
+              : String(
+                  (custom && x.error.data?.message) ||
+                    x.error.message ||
+                    agent + ' error',
+                ).slice(0, 500),
           ),
         )
       else req.resolve(x.result)
@@ -201,7 +208,22 @@ export function acpClient({
       return ask(
         title + ' ' + JSON.stringify(p.toolCall?.rawInput || {}).slice(0, 1500),
         (yes) => {
-          if (yes !== true) return cancel()
+          if (yes !== true) {
+            const reject =
+              custom && p.options?.find((o) => o.kind === 'reject_once')
+            if (!reject) return cancel()
+            // OpenCode ends the turn silently after a rejection.
+            send({
+              jsonrpc: '2.0',
+              id: x.id,
+              result: {
+                outcome: { outcome: 'selected', optionId: reject.optionId },
+              },
+            })
+            return emit('reject-' + x.id, 'note', title, false, {
+              label: translateUI('已拒绝'),
+            })
+          }
           send({
             jsonrpc: '2.0',
             id: x.id,
@@ -225,11 +247,13 @@ export function acpClient({
       block++
     }
     if (
-      opts.team &&
+      (opts.team || custom) &&
       u.sessionUpdate === 'usage_update' &&
       Number.isFinite(u.used)
-    )
+    ) {
       chat.usage = u.used
+      if (custom) chat.context = u.size || undefined
+    }
     if (u.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text')
       emit('agy-' + block, 'assistant', u.content.text, true)
     if (
@@ -259,7 +283,7 @@ export function acpClient({
     done(
       r.stopReason === 'end_turn'
         ? undefined
-        : 'Antigravity: ' + (r.stopReason || 'incomplete'),
+        : agent + ': ' + (r.stopReason || 'incomplete'),
     )
   }
   function steer(text) {
@@ -267,6 +291,14 @@ export function acpClient({
     steered = true
     ask_agent([{ type: 'text', text }]).catch((e) => done(e.message))
   }
+  const images = () =>
+    opts.files
+      .filter((f) => f.image)
+      .map((f) => ({
+        type: 'image',
+        data: fs.readFileSync(f.path, 'base64'),
+        mimeType: f.mime,
+      }))
   async function run(prompt) {
     const info = await rpc('initialize', {
       protocolVersion: 1,
@@ -293,7 +325,7 @@ export function acpClient({
         : {}),
     })
     const sessionId = result.sessionId || chat.native
-    if (!sessionId) throw Error('Missing Antigravity session ID')
+    if (!sessionId) throw Error('Missing ' + agent + ' session ID')
     chat.native = sessionId
     delete chat.fork
     update()
@@ -305,6 +337,25 @@ export function acpClient({
         value,
       })
       config = r.configOptions || config
+    }
+    if (custom) {
+      custom.cleanup()
+      await set('model', custom.model)
+      const content = [
+        {
+          type: 'text',
+          text:
+            instructions +
+            '\n\n' +
+            (opts.plan ? translateUI('请只制定计划，不要修改任何内容。\n') : '') +
+            prompt,
+        },
+      ]
+      if (info.agentCapabilities?.promptCapabilities?.image)
+        content.push(...images())
+      ready()
+      streaming = true
+      return ask_agent(content)
     }
     const model = config.find((x) => x.id === 'model')
     if (opts.model !== 'default' && model?.currentValue !== opts.model) {
@@ -342,13 +393,7 @@ export function acpClient({
       await rpc('session/set_mode', { sessionId, modeId: mode })
     const content = [{ type: 'text', text: instructions + '\n\n' + prompt }]
     if (info.agentCapabilities?.promptCapabilities?.image)
-      for (const f of opts.files)
-        if (f.image)
-          content.push({
-            type: 'image',
-            data: fs.readFileSync(f.path, 'base64'),
-            mimeType: f.mime,
-          })
+      content.push(...images())
     ready()
     streaming = true
     await ask_agent(content)

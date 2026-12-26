@@ -87,6 +87,8 @@ hash -r
 cd "$stage/app"
 echo 'Building LZ12…'
 npm ci --include=dev --ignore-scripts --no-audit --no-fund
+# --ignore-scripts skips OpenCode's binary setup, so run that one step explicitly.
+(cd node_modules/opencode-ai && node postinstall.mjs)
 npm run build
 standalone_cli() {
   local bin

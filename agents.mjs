@@ -1,5 +1,6 @@
 import { translateUI } from './i18n.mjs'
 import { acpClient } from './antigravity.mjs'
+import { customProcess } from './custom.mjs'
 import { assetDir } from './projects.mjs'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -13,7 +14,7 @@ const isolation = [
   'mcp_servers.cua_repl={command="false",enabled=false}',
 ]
 export function skills(cwd, agent) {
-  if (agent === 'muse') return []
+  if (agent === 'muse' || agent === 'custom') return []
   if (agent === 'claude' || agent === 'agy') {
     const result = []
     for (const dir of [
@@ -89,6 +90,7 @@ export function launch(chat, opts, update, finish) {
   const muse = chat.agent === 'muse',
     agy = chat.agent === 'agy',
     claude = chat.agent === 'claude',
+    custom = chat.agent === 'custom' ? customProcess(opts) : null,
     full = opts.mode === 'full',
     read = opts.mode === 'read'
   const args = claude
@@ -186,10 +188,15 @@ export function launch(chat, opts, update, finish) {
       'mcp_servers.lz12_browser.args=' + JSON.stringify(bridge.args),
     )
   const child = spawn(
-    muse ? process.execPath : chat.agent,
-    muse ? [import.meta.dirname + '/muse-host.mjs'] : args,
+    custom ? custom.command : muse ? process.execPath : chat.agent,
+    custom
+      ? custom.args
+      : muse
+        ? [import.meta.dirname + '/muse-host.mjs']
+        : args,
     {
       cwd: chat.path,
+      env: custom?.env,
       detached: true,
       stdio: 'pipe',
     },
@@ -243,6 +250,7 @@ export function launch(chat, opts, update, finish) {
   function done(err) {
     if (ended) return
     ended = true
+    custom?.cleanup()
     clearTimeout(timed)
     for (const p of pending.values()) p.reject(Error(translateUI('任务已结束')))
     pending.clear()
@@ -255,6 +263,22 @@ export function launch(chat, opts, update, finish) {
       }, 2000).unref()
     }
     finish(err)
+  }
+  // OpenCode runs commands in their own process groups, so stopping has to
+  // follow the process tree.
+  function descendants(root) {
+    const children = new Map()
+    for (const name of fs.readdirSync('/proc')) {
+      if (!/^\d+$/.test(name)) continue
+      try {
+        const stat = fs.readFileSync('/proc/' + name + '/stat', 'utf8')
+        const parent = +stat.slice(stat.lastIndexOf(')') + 4).split(' ')[0]
+        children.set(parent, [...(children.get(parent) || []), +name])
+      } catch {}
+    }
+    const all = [...(children.get(root) || [])]
+    for (const pid of all) all.push(...(children.get(pid) || []))
+    return all
   }
   const job = {
     pid: child.pid,
@@ -270,7 +294,12 @@ export function launch(chat, opts, update, finish) {
           id: ++seq,
           params: { threadId: chat.native, turnId: turn },
         })
+      const tree = custom && !ended ? descendants(child.pid) : []
       done(translateUI('已停止'))
+      for (const pid of tree)
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch {}
     },
     async steer(text) {
       if (ended || muse) throw Error(translateUI('当前还不能插话'))
@@ -284,7 +313,7 @@ export function launch(chat, opts, update, finish) {
         })
         return
       }
-      if (agy) return acp.steer(text)
+      if (acp) return acp.steer(text)
       if (!turn) throw Error(translateUI('当前还不能插话'))
       await rpc('turn/steer', {
         threadId: chat.native,
@@ -602,8 +631,9 @@ export function launch(chat, opts, update, finish) {
     }
   }
   const acp =
-    agy &&
+    (agy || custom) &&
     acpClient({
+      custom,
       chat,
       opts,
       send,
@@ -619,7 +649,7 @@ export function launch(chat, opts, update, finish) {
   child.once('error', (e) => done(e.message))
   child.once('close', (code) =>
     done(
-      finalError || (!agy && diagnostic) || translateUI('进程已退出 ') + code,
+      finalError || (!acp && diagnostic) || translateUI('进程已退出 ') + code,
     ),
   )
   createInterface({ input: child.stdout }).on('line', (l) => {
@@ -647,7 +677,7 @@ export function launch(chat, opts, update, finish) {
         }
         return
       }
-      agy ? acp.receive(x) : claude ? claudeEvent(x) : codexEvent(x)
+      acp ? acp.receive(x) : claude ? claudeEvent(x) : codexEvent(x)
     } catch (e) {
       diagnostic = e.message
     }
@@ -696,7 +726,7 @@ export function launch(chat, opts, update, finish) {
           }
         : undefined,
     })
-  } else if (agy) acp.run(prompt).catch((e) => done(e.message))
+  } else if (acp) acp.run(prompt).catch((e) => done(e.message))
   else if (claude) {
     const content = [{ type: 'text', text: prompt }]
     for (const f of opts.files)

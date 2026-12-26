@@ -320,7 +320,9 @@ export function Extras({
         <h3>{translateUI('定时任务')}</h3>
         <p>
           {name(cwd)} ·{' '}
-          {active === 'muse'
+          {active === 'custom'
+            ? translateUI('自定义模型 · 只读')
+            : active === 'muse'
             ? 'Muse AI · Chat'
             : active === 'agy'
               ? 'Antigravity · Plan'

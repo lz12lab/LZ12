@@ -159,7 +159,14 @@ function models() {
   }
 }
 import { antigravityStatus, antigravityUsage } from './antigravity.mjs'
+import { quota } from './usage.mjs'
 import { museStatus } from './muse.mjs'
+import {
+  customStatus,
+  manageCustom,
+  resolveCustom,
+  reviewContext,
+} from './custom.mjs'
 async function auth() {
   const [museAgent, googleAgent, codex, claude] = await Promise.all([
     museStatus(),
@@ -173,7 +180,15 @@ async function auth() {
       () => false,
     ),
   ])
-  return { ...museAgent, codex, claude, ...googleAgent, models: models(), home }
+  return {
+    ...museAgent,
+    codex,
+    claude,
+    ...googleAgent,
+    ...customStatus(),
+    models: models(),
+    home,
+  }
 }
 import { createTeams } from './teams.mjs'
 const teams = createTeams({ dir, launch, auth })
@@ -353,7 +368,7 @@ async function api(action, b) {
         if (!t.paused) t.next = Date.now() + t.every
       } else {
         check(
-          ['codex', 'claude', 'agy', 'muse'].includes(b.agent) &&
+          ['codex', 'claude', 'agy', 'muse', 'custom'].includes(b.agent) &&
             b.text.trim() &&
             b.text.length < 30000 &&
             [1, 6, 24, 168].includes(b.hours) &&
@@ -459,8 +474,12 @@ async function api(action, b) {
       if (action === 'revokeVault') await revokeVault(ctx)
       return vaultChoices(ctx)
     }
+    case 'customModels':
+      return manageCustom(b)
     case 'agyUsage':
       return antigravityUsage(exec)
+    case 'quota':
+      return quota(b, exec)
     case 'resources':
       return resources()
     case 'auth':
@@ -647,7 +666,8 @@ async function api(action, b) {
       const previous = c?.agent
       const switching = !!c && agent !== previous
       check(
-        ['codex', 'claude', 'agy', 'muse'].includes(agent) && !c?.busy,
+        ['codex', 'claude', 'agy', 'muse', 'custom'].includes(agent) &&
+          !c?.busy,
         translateUI('会话正在运行'),
       )
       check(
@@ -685,6 +705,18 @@ async function api(action, b) {
         )
         b.mode = 'read'
       }
+      const customAgent = agent === 'custom' ? customStatus() : null
+      let customPick
+      if (customAgent) {
+        check(customAgent.custom, translateUI('请先在设置中添加自定义模型'))
+        customPick = resolveCustom(b.model)
+        b.model = customPick.ref
+        check(
+          customPick.model.vision ||
+            !b.files?.some((f) => /^image\//.test(f.mime)),
+          translateUI('当前模型没有开启图片支持。请换支持图片的模型，或在设置里勾选“图片”。'),
+        )
+      }
       const googleAgent =
         agent === 'agy' ? await antigravityStatus(exec, true) : null
       if (museAgent && /^\/usage$/i.test(b.text?.trim()))
@@ -694,7 +726,9 @@ async function api(action, b) {
       if (googleAgent)
         check(googleAgent.agy, 'Antigravity · agy login --no-browser')
       check(
-        (museAgent
+        (customAgent
+          ? customAgent.customModels.map((x) => x.id)
+          : museAgent
           ? museAgent.museModels.map((x) => x.id)
           : googleAgent
             ? [
@@ -713,6 +747,8 @@ async function api(action, b) {
           (b.text.trim() || b.files?.length),
       )
       let promptText = b.text
+      if (customAgent && b.review)
+        promptText += reviewContext(cwd, b.reviewScope)
       if (b.vaultRef) {
         check(agent !== 'muse', 'No vault grants for Muse AI')
         const { items } = await vaultChoices({
@@ -825,6 +861,7 @@ async function api(action, b) {
           type: 'transfer',
           text: previous + ' → ' + agent,
           from: previous,
+          fromModel: chat.sessions[previous].model,
           agent,
           model: b.model,
         })

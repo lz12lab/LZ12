@@ -252,11 +252,20 @@ export function createTeams({ dir, launch, auth }) {
     )
     const members = input.map(({ agent, role, model, effort, mode }, i) => {
       check(
-        ['codex', 'agy', 'claude', 'muse'].includes(agent) && a[agent],
+        ['codex', 'agy', 'claude', 'muse', 'custom'].includes(agent) && a[agent],
         'Sign in first · ' + agent,
       )
+      const pid = String(model || '').split('/')[0]
+      const provider =
+        agent === 'custom' &&
+        a.customProviders.find(
+          (p) => p.id === pid || p.aliases.includes(pid),
+        )
+      if (provider && model.endsWith('/')) model = ''
       const choices =
-        agent === 'codex'
+        agent === 'custom'
+          ? a.customModels.filter((m) => m.provider === provider?.id)
+          : agent === 'codex'
           ? a.models
           : agent === 'muse'
             ? a.museModels
@@ -278,6 +287,7 @@ export function createTeams({ dir, launch, auth }) {
         }
         role =
           role ||
+          provider?.label ||
           {
             codex: 'Codex',
             claude: 'Claude Code',

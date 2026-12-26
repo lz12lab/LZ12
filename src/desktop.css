@@ -759,3 +759,6 @@ select {
 .chromeModes button[aria-pressed=true] {background:var(--bg);color:var(--fg);box-shadow:0 1px 4px #0002}
 .chromeModes span {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chromeModes select {font-size:12px}
+.below>.quota-meter{font-size:11px;color:var(--muted);padding:3px 5px;min-height:22px;white-space:nowrap}
+.below>.quota-meter.low{color:#d9534f}
+.below:has(.quota-meter){flex-wrap:wrap}

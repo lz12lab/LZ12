@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { api, FolderPicker } from './panels'
 import './rooms.css'
+import { customName, modelName } from './custom-names.js'
 const labels = {
   idle: translateUI('等待发言'),
   running: translateUI('讨论中'),
@@ -27,12 +28,57 @@ const providers = {
   agy: 'Antigravity',
   muse: 'Muse AI',
 }
+// 每个自定义服务商在群聊里是一个独立成员。
+const choicesFor = (auth) => [
+  ...Object.entries(providers).map(([key, label]) => ({
+    key,
+    label,
+    ready: !!auth[key],
+  })),
+  ...(auth.customProviders || []).map((p) => ({
+    key: 'custom:' + p.id,
+    label: p.label,
+    ready: !!auth.custom,
+    provider: p,
+  })),
+]
+const memberKey = (m) =>
+  m.agent === 'custom' ? 'custom:' + m.model.split('/')[0] : m.agent
+const providerName = (m) =>
+  m.agent === 'custom' ? customName(m.model) : providers[m.agent]
+const person = (choice, mode, model) =>
+  choice.provider
+    ? {
+        agent: 'custom',
+        model:
+          choice.provider.id + '/' + (model || choice.provider.models[0].id),
+        effort: 'none',
+        mode,
+      }
+    : { agent: choice.key, mode }
+function SubModel({ choice, value, change }) {
+  return choice.provider ? (
+    <select
+      aria-label={choice.label + translateUI(' 模型')}
+      value={value || choice.provider.models[0].id}
+      onChange={(e) => change(e.target.value)}
+    >
+      {choice.provider.models.map((m) => (
+        <option key={m.id} value={m.id}>
+          {m.name || m.id}
+        </option>
+      ))}
+    </select>
+  ) : null
+}
 function Access({ agent, value, change }) {
   return agent === 'muse' ? (
     <small>{translateUI('仅对话')}</small>
   ) : (
     <select
-      aria-label={providers[agent] + translateUI(' 权限')}
+      aria-label={
+        (providers[agent] || translateUI('自定义模型')) + translateUI(' 权限')
+      }
       value={value}
       onChange={(e) => change(e.target.value)}
     >
@@ -46,6 +92,7 @@ function CreateRoom({ auth, choose, cancel }) {
     [target, folder] = use(null),
     [browse, open] = use(false),
     [members, set] = use({}),
+    [picked, pickModel] = use({}),
     [loading, wait] = use(false),
     [error, fail] = use('')
   async function create() {
@@ -58,10 +105,9 @@ function CreateRoom({ auth, choose, cancel }) {
         op: 'roomCreate',
         path,
         name: title.trim(),
-        members: Object.entries(members).map(([agent, mode]) => ({
-          agent,
-          mode,
-        })),
+        members: choicesFor(auth)
+          .filter((x) => members[x.key])
+          .map((x) => person(x, members[x.key], picked[x.key])),
       })
       choose(res.room.id, false, path)
     } catch (e) {
@@ -110,31 +156,38 @@ function CreateRoom({ auth, choose, cancel }) {
         </div>
       )}
       <div>{translateUI('智能体')}</div>
-      {Object.entries(providers).map(([agent, label]) => (
-        <div className="room-person" key={agent}>
+      {choicesFor(auth).map((choice) => (
+        <div className="room-person" key={choice.key}>
           <label>
             <input
               type="checkbox"
-              disabled={!auth[agent]}
-              checked={!!members[agent]}
+              disabled={!choice.ready}
+              checked={!!members[choice.key]}
               onChange={(e) => {
                 const next = { ...members }
-                if (e.target.checked) next[agent] = 'read'
-                else delete next[agent]
+                if (e.target.checked) next[choice.key] = 'read'
+                else delete next[choice.key]
                 set(next)
               }}
             />
-            {label}
+            {choice.label}
           </label>
-          {!auth[agent] ? (
+          {!choice.ready ? (
             <small>{translateUI('未连接')}</small>
           ) : (
-            members[agent] && (
-              <Access
-                agent={agent}
-                value={members[agent]}
-                change={(mode) => set({ ...members, [agent]: mode })}
-              />
+            members[choice.key] && (
+              <>
+                <SubModel
+                  choice={choice}
+                  value={picked[choice.key]}
+                  change={(v) => pickModel({ ...picked, [choice.key]: v })}
+                />
+                <Access
+                  agent={choice.key}
+                  value={members[choice.key]}
+                  change={(mode) => set({ ...members, [choice.key]: mode })}
+                />
+              </>
             )
           )}
         </div>
@@ -175,7 +228,8 @@ export default function Rooms(props) {
 }
 function ChatRoom({ path, selected, auth, draftsRef, Approval, Reply }) {
   const [manage, toggle] = use(false),
-    [permissions, permit] = use({})
+    [permissions, permit] = use({}),
+    [picked, pickModel] = use({})
   const [data, set] = use({ rooms: [] }),
     [error, fail] = use(''),
     [loading, busy] = use(false),
@@ -194,7 +248,7 @@ function ChatRoom({ path, selected, auth, draftsRef, Approval, Reply }) {
     text = drafts[id] || ''
   const members = r?.members.filter((m) => !m.left) || []
   const display = (m) =>
-    m.role === providers[m.agent] ? m.role : m.role + ' · ' + providers[m.agent]
+    m.role === providerName(m) ? m.role : m.role + ' · ' + providerName(m)
   useEffect(() => {
     draftsRef.current.set(selected, text)
   }, [selected, text])
@@ -204,7 +258,7 @@ function ChatRoom({ path, selected, auth, draftsRef, Approval, Reply }) {
   const suggestions =
     picker && picker.id === id
       ? members.filter((m) =>
-          [m.role, providers[m.agent], m.agent, m.model]
+          [m.role, providerName(m), m.agent, m.model]
             .join(' ')
             .toLowerCase()
             .includes(picker.query),
@@ -424,35 +478,45 @@ function ChatRoom({ path, selected, auth, draftsRef, Approval, Reply }) {
                   </button>
                 </div>
               ))}
-              {Object.keys(providers)
-                .filter((agent) => !members.some((m) => m.agent === agent))
-                .map((agent) => (
-                  <div className="room-person" key={agent}>
-                    <span>{providers[agent]}</span>
-                    {auth[agent] ? (
+              {choicesFor(auth)
+                .filter(
+                  (x) => !members.some((m) => memberKey(m) === x.key),
+                )
+                .map((choice) => (
+                  <div className="room-person" key={choice.key}>
+                    <span>{choice.label}</span>
+                    {choice.ready ? (
                       <>
+                        <SubModel
+                          choice={choice}
+                          value={picked[choice.key]}
+                          change={(v) =>
+                            pickModel({ ...picked, [choice.key]: v })
+                          }
+                        />
                         <Access
-                          agent={agent}
-                          value={permissions[agent] || 'read'}
+                          agent={choice.key}
+                          value={permissions[choice.key] || 'read'}
                           change={(mode) =>
-                            permit({ ...permissions, [agent]: mode })
+                            permit({ ...permissions, [choice.key]: mode })
                           }
                         />
                         <button
                           disabled={loading}
                           onClick={() =>
                             (!r.museLink ||
-                              agent !== 'muse' ||
+                              choice.key !== 'muse' ||
                               window.confirm(
                                 translateUI(
                                   '加入 Muse 后，本房间的新消息会同步到 Muse App，手机也能调用已加入的成员。继续吗？',
                                 ),
                               )) &&
                             request('roomJoin', {
-                              person: {
-                                agent,
-                                mode: permissions[agent] || 'read',
-                              },
+                              person: person(
+                                choice,
+                                permissions[choice.key] || 'read',
+                                picked[choice.key],
+                              ),
                             })
                           }
                         >
@@ -579,7 +643,7 @@ function ChatRoom({ path, selected, auth, draftsRef, Approval, Reply }) {
                   >
                     <b>{tag(m, members)}</b>
                     <small>
-                      {providers[m.agent]} · {m.model}
+                      {providerName(m)} · {modelName(m.agent, m.model)}
                     </small>
                   </button>
                 ))}

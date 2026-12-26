@@ -5,6 +5,7 @@ import { translateUI } from './i18n.mjs'
 import { tr, label as vaultLabel } from '../vault/locale.mjs'
 import { language, switchLanguage } from './i18n.mjs'
 import { ContextMeter } from './ContextMeter'
+import { QuotaDetails, QuotaMeter, useQuota } from './Quota'
 import MusePair from './MusePair'
 import Connectors from './Connectors'
 import WebSSH from './WebSSH'
@@ -98,11 +99,18 @@ import {
   Pin as Tack,
   Play,
 } from 'lucide-react'
+import CustomModels from './CustomModels.jsx'
+import {
+  customName,
+  modelName,
+  setCustomProviders,
+} from './custom-names.js'
 const agents = {
     codex: 'Codex',
     claude: 'Claude Code',
     agy: 'Antigravity',
     muse: 'Muse AI',
+    custom: translateUI('自定义模型'),
   },
   modes = {
     default: translateUI('默认权限'),
@@ -142,6 +150,8 @@ const hints = [
     Layers,
   ],
 ]
+const agentLabel = (agent, model) =>
+  agent === 'custom' ? customName(model) : agents[agent]
 function persistent(k, v) {
   const [a, b] = use(() => JSON.parse(localStorage.getItem(k) ?? 'null') ?? v)
   return [
@@ -371,7 +381,8 @@ function Message({ m, retry, revise, cwd }) {
   if (m.type === 'transfer')
     return (
       <div className="transferLine">
-        {agents[m.from]} <ArrowRight /> {agents[m.agent]} · {m.model}
+        {agentLabel(m.from, m.fromModel)} <ArrowRight />{' '}
+      {agentLabel(m.agent, m.model)} · {modelName(m.agent, m.model)}
       </div>
     )
   if (m.type === 'user')
@@ -530,7 +541,7 @@ const darkMark = fetch('/mark.svg?lz12')
 function fullHandoff(c) {
   return c.messages
     .map((m, i) => {
-      const speaker = agents[m.agent || c.agent]
+      const speaker = agentLabel(m.agent || c.agent, m.model || c.model)
       const role =
         {
           user: translateUI('用户'),
@@ -585,7 +596,7 @@ function handoffText(c, to, compact = false) {
     .slice(-10)
     .map(
       (m) =>
-        (m.type === 'user' ? translateUI('用户') : agents[m.agent || c.agent]) +
+        (m.type === 'user' ? translateUI('用户') : agentLabel(m.agent || c.agent, m.model || c.model)) +
         '：' +
         m.text.slice(0, 2500),
     )
@@ -824,10 +835,23 @@ function App() {
     grantDocker(null)
     dialog((m) => (m === 'vaultPicker' ? '' : m))
   }, [keyScope])
+  setCustomProviders(auth.customProviders)
+  const customProviders = auth.customProviders || []
+  const wanted = String(
+    (pending?.to === 'custom' && pending.model) || prefs.custom?.model || '',
+  ).split('/')[0]
+  const custom =
+    customProviders.find(
+      (p) => p.id === wanted || p.aliases.includes(wanted),
+    ) || customProviders[0]
+  const activeName =
+    active === 'custom' ? custom?.label || agents.custom : agents[active]
   const models =
     active === 'codex'
       ? auth.models
-      : active === 'muse'
+      : active === 'custom'
+        ? (auth.customModels || []).filter((m) => m.provider === custom?.id)
+        : active === 'muse'
         ? auth.museModels || []
         : active === 'agy'
           ? auth.agyModels || []
@@ -1064,7 +1088,12 @@ function App() {
     [extra, setExtra] = use(''),
     [cursor, move] = use(0)
   const reviews =
-    active === 'muse'
+    active === 'custom'
+      ? {
+          user: [translateUI('手动审查'), translateUI('需要批准时询问我')],
+          edits: [translateUI('接受编辑'), translateUI('自动允许文件编辑')],
+        }
+      : active === 'muse'
       ? { user: [translateUI('仅对话'), 'Muse AI'] }
       : active === 'agy'
         ? {
@@ -1104,17 +1133,14 @@ function App() {
     translateUI('当前分支相对默认分支的更改'),
   ]
   const token = text.match(/(?:^|\s)([@$][^\s]*|\/[^\s/]*)$/)?.[1]
-  const [quota, setQuota] = use(null)
-  const quotaRequest = useRef(0)
-  async function showQuota(clear = false) {
+  const quotaModel = model?.id
+  const [quota, loadQuota] = useQuota(api, active, quotaModel, !!chat?.busy)
+  function showQuota(clear = false) {
     if (clear) type('')
     if (active === 'muse')
       return flash(translateUI('请在 Muse App 中查看用量。'))
-    const id = ++quotaRequest.current
-    setQuota(null)
-    show('agyUsage')
-    const res = await api('agyUsage').catch(() => ({ error: 'unavailable' }))
-    if (id === quotaRequest.current) setQuota(res)
+    show('quota')
+    loadQuota(true)
   }
   const quotaCommand =
     ['agy', 'muse'].includes(active) &&
@@ -1337,7 +1363,15 @@ function App() {
       false,
     )
   }
-  function choose(a) {
+  function chooseCustom(p) {
+    const saved = prefs['custom:' + p.id]?.model
+    const ref = p.models.some((m) => p.id + '/' + m.id === saved)
+      ? saved
+      : p.id + '/' + p.models[0].id
+    settings({ ...prefs, custom: { model: ref, effort: 'none' } })
+    choose('custom', ref)
+  }
+  function choose(a, ref) {
     open('')
     if (!chat) {
       provider(a)
@@ -1351,7 +1385,10 @@ function App() {
       return flash(translateUI('请先等待当前任务和队列结束，或停止任务后交接'))
     if (chat.fork) return flash(translateUI('请先在新分支中完成一轮对话'))
     previewSet(
-      pending || {
+      (pending && ref && pending.to === a
+        ? { ...pending, model: ref }
+        : pending) || {
+        model: ref,
         id,
         from: chat.agent,
         to: a,
@@ -1453,6 +1490,7 @@ function App() {
         mode,
         effort,
         review,
+        reviewScope: scope,
         plan: plan && !review,
         reviewer: reviewerKey,
         text: content,
@@ -1591,7 +1629,7 @@ function App() {
       ) : (
         <ShieldCheck />
       )}
-      {!['codex', 'muse'].includes(active) && mode === 'read'
+      {!['codex', 'muse', 'custom'].includes(active) && mode === 'read'
         ? translateUI('计划模式')
         : modes[mode]}
       <ChevronDown />
@@ -1599,7 +1637,7 @@ function App() {
     Object.keys(modes).map((k) =>
       option(
         k,
-        k === 'read' && !['codex', 'muse'].includes(active)
+        k === 'read' && !['codex', 'muse', 'custom'].includes(active)
           ? translateUI('计划模式')
           : modes[k],
         mode === k,
@@ -2050,7 +2088,7 @@ function App() {
                     {pending.mode === 'full'
                       ? translateUI('完全交接给')
                       : translateUI('交接给')}{' '}
-                    {agents[pending.to]}
+                    {agentLabel(pending.to, pending.model)}
                     <div className="end" />
                     <button onClick={() => choose(pending.to)}>
                       {translateUI('编辑交接内容')}
@@ -2137,7 +2175,7 @@ function App() {
                     }
                   >
                     <Unplug />
-                    {agents[active]}{' '}
+                    {activeName}{' '}
                     {active === 'muse'
                       ? translateUI('尚未连接，点击配对')
                       : translateUI('尚未登录，点击连接')}
@@ -2218,7 +2256,7 @@ function App() {
                       chat
                         ? translateUI('继续对话，@ 引用文件，/ 查看命令')
                         : translateUI('向 ') +
-                          agents[active] +
+                          activeName +
                           translateUI(' 描述任务，@ 引用文件，/ 查看命令')
                     }
                     value={text}
@@ -2330,12 +2368,24 @@ function App() {
                       'provider',
                       <>
                         <MainIcon />
-                        {agents[active]}
+                        {activeName}
                         <ChevronDown />
                       </>,
                       <>
-                        {Object.entries(agents).map(([k, v]) =>
-                          option(k, v, active === k, () => choose(k)),
+                        {Object.entries(agents)
+                          .filter(
+                            ([k]) => k !== 'custom' || !customProviders.length,
+                          )
+                          .map(([k, v]) =>
+                            option(k, v, active === k, () => choose(k)),
+                          )}
+                        {customProviders.map((p) =>
+                          option(
+                            'custom:' + p.id,
+                            p.label,
+                            active === 'custom' && custom?.id === p.id,
+                            () => chooseCustom(p),
+                          ),
                         )}
                         <hr />
                         <small>
@@ -2361,12 +2411,15 @@ function App() {
                             settings({
                               ...prefs,
                               [active]: { model: v.id, effort },
+                              ...(active === 'custom' && {
+                                ['custom:' + v.provider]: { model: v.id },
+                              }),
                             }),
                           ),
                         )}
                       </>,
                     )}
-                    {(!['agy', 'muse'].includes(active) ||
+                    {(!['agy', 'muse', 'custom'].includes(active) ||
                       model?.levels.length > 1) &&
                       picker(
                         'effort',
@@ -2450,6 +2503,7 @@ function App() {
                       {reviewSelect}
                     </>
                   )}
+                  <QuotaMeter data={quota} agent={active} model={quotaModel} onClick={() => showQuota()} />
                   <div className="end" />
                   {chat && (
                     <ContextMeter
@@ -2604,7 +2658,7 @@ function App() {
             <>
               <h3>
                 {translateUI('交接给')}
-                {agents[preview.to]}
+                {agentLabel(preview.to, preview.model)}
               </h3>
               <p>
                 {translateUI('继续在「')}
@@ -2686,7 +2740,7 @@ function App() {
               ) : (
                 <p>
                   {translateUI('发送下一条消息时，')}
-                  {agents[preview.to]}
+                  {agentLabel(preview.to, preview.model)}
                   {translateUI(
                     '会收到上面的内容、项目 MEMORY.md 和本次消息及附件。历史附件',
                   )}
@@ -2713,7 +2767,7 @@ function App() {
                     stage(preview)
                     dialog('')
                     const last = chat.sessions?.[preview.to]
-                    if (last)
+                    if (last && !preview.model)
                       settings({
                         ...prefs,
                         [preview.to]: {
@@ -2742,7 +2796,7 @@ function App() {
                 <small>Skills</small>
               </h3>
               <p>
-                {agents[active]} · {name(cwd)} · {skillList.length}
+                {activeName} · {name(cwd)} · {skillList.length}
                 {translateUI('项')}
               </p>
               <div className="inline">
@@ -2810,7 +2864,7 @@ function App() {
             <>
               <h3>{translateUI('代码审查')}</h3>
               <p>
-                {agents[active]} · {name(cwd)}
+                {activeName} · {name(cwd)}
               </p>
               <p>{translateUI('审查范围')}</p>
               {scopes.map((v, i) =>
@@ -2864,7 +2918,7 @@ function App() {
                         '。按严重程度排序，给出文件位置和修复建议。不修改文件。',
                       ) +
                       extra,
-                    active === 'codex',
+                    active === 'codex' || active === 'custom',
                   )
                 }}
               >
@@ -3092,56 +3146,8 @@ function App() {
             </>
           )}
           {modal === 'musePair' && <MusePair refresh={refresh} />}
-          {modal === 'agyUsage' && (
-            <>
-              <div className="inline">
-                <h3>{translateUI('Antigravity 额度')}</h3>
-                <button
-                  className="end"
-                  disabled={!quota}
-                  onClick={() => showQuota()}
-                >
-                  <RefreshCw />
-                  {translateUI('刷新')}
-                </button>
-              </div>
-              {!quota ? (
-                <p>{translateUI('正在查询额度…')}</p>
-              ) : quota.error ? (
-                <p>
-                  {quota.error === 'login'
-                    ? translateUI('请先登录 Antigravity')
-                    : quota.error === 'missing'
-                      ? 'agy · ' + translateUI('未安装')
-                      : translateUI('无法获取额度，请稍后重试')}
-                </p>
-              ) : (
-                quota.rows.map((r, i) => (
-                  <section key={i} style={{ marginTop: 18 }}>
-                    <div className="inline">
-                      <strong>{r.group}</strong>
-                      <span className="end">
-                        {r.window === 'weekly'
-                          ? translateUI('本周剩余')
-                          : r.name}{' '}
-                        {r.percent}%
-                      </span>
-                    </div>
-                    <progress
-                      style={{ width: '100%', height: 12, margin: '10px 0' }}
-                      max={100}
-                      value={r.percent}
-                    />
-                    {r.reset && (
-                      <p>
-                        {translateUI('重置时间')} ·{' '}
-                        {new Date(r.reset).toLocaleString()}
-                      </p>
-                    )}
-                  </section>
-                ))
-              )}
-            </>
+          {modal === 'quota' && (
+            <QuotaDetails data={quota} title={activeName || active} refresh={loadQuota} />
           )}
           {modal === 'account' && (
             <>
@@ -3191,7 +3197,7 @@ function App() {
                   onClick={refresh}
                 />
               </div>
-              {Object.entries(agents).map(([k, v]) => (
+              {Object.entries(agents).filter(([k]) => k !== 'custom').map(([k, v]) => (
                 <div className="auth" key={k}>
                   {v}
                   <small className="end">
@@ -3233,6 +3239,13 @@ function App() {
                   )}
                 </div>
               ))}
+              <hr />
+              <CustomModels
+                providers={customProviders}
+                installed={auth.customInstalled !== false}
+                post={post}
+                changed={(v) => setAuth((a) => ({ ...a, ...v }))}
+              />
               <hr />
               <button onClick={() => show('custom')}>
                 <SlidersHorizontal />

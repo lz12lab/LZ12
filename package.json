@@ -1,7 +1,7 @@
 {
   "name": "lz12",
   "version": "1.7.2",
-  "description": "Self-hosted agent rooms for Codex, Claude Code, Antigravity and Muse AI",
+  "description": "Self-hosted agent rooms for Codex, Claude Code, Antigravity, Muse AI and OpenAI-compatible models",
   "main": "server.mjs",
   "scripts": {
     "test": "node --check server.mjs && node --check agents.mjs && node --check browser-mcp.mjs && node --check vault/server.mjs && npm run build && node connector-test.mjs && node --test tailscale-test.mjs resources-test.mjs",
@@ -20,6 +20,7 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "lucide-react": "^1.95.0",
+    "opencode-ai": "1.19.6",
     "playwright": "^1.66.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

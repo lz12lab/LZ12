@@ -331,7 +331,7 @@ try {
     await p.locator('progress[value="71"]').waitFor()
     await p.keyboard.press('Escape')
   }
-  assert.equal(calls.filter((x) => x === '/api/agyUsage').length, 2)
+  assert(calls.filter((x) => x === '/api/quota').length >= 2)
   assert(!calls.includes('/api/send'))
   console.log('PASS /usage without sending a chat message')
   await input.fill('continue agy')

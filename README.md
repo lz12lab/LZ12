@@ -126,6 +126,16 @@ These screenshots use a fictional demo project. Select an image for the full res
 
 While Claude, Codex or Antigravity is working, press Enter or select **Add now** to send more instructions into the current turn. The assistant reads them without stopping, usually after its current step. Press Ctrl+Enter (Command+Enter on macOS) or select **Queue** to send after the turn ends. Muse AI only queues. A message that changes plan mode is queued too. Attachments, credential references and container access wait until the turn ends.
 
+## Third-party models
+
+Add an OpenAI-compatible endpoint (DeepSeek, Qwen, Kimi and others) under **Settings → Custom models**. Enter a provider name, base URL and API key, then type the model IDs or fetch them from the endpoint. Each provider appears in the assistant list and works in chats, handoffs, agent rooms, teams and code review. For reviews the server collects the Git changes and the model stays read-only. Image input is enabled per model.
+
+These models run through [OpenCode](https://opencode.ai), installed with LZ12. Settings and keys are stored unencrypted in `~/.local/state/lz12/custom-models.json`, readable only by your system account, and written to a temporary config file while a task runs. Messages, attachments and file contents read by tools are sent to the endpoint you configure. Docker access grants do not support third-party models yet.
+
+## Remaining usage
+
+The composer shows remaining limits and reset times for Claude Code, Codex and Antigravity, and the account balance for DeepSeek's official endpoint. Checking usage does not spend model tokens. It refreshes every minute while the page is open.
+
 ## Working across assistants
 
 Choose the other assistant in the composer after the current task and queue finish. Preview and edit the handoff before sending. Switching alone sends nothing.

@@ -144,7 +144,13 @@ export async function vaultChoices(ctx) {
       session: sessions.has(identity(ctx)),
     }
   } catch {
-    return { items: [], message: tr('无法连接密钥仓库，请检查服务后刷新。') }
+    return {
+      items: [],
+      message:
+        ctx.agent === 'custom'
+          ? tr('无法读取密钥仓库。请检查服务已解锁且版本支持第三方模型，然后刷新。')
+          : tr('无法连接密钥仓库，请检查服务后刷新。'),
+    }
   }
 }
 export function withVault(other, signal, ctx) {

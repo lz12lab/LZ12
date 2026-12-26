@@ -3,6 +3,9 @@ import { compact, roomContext } from './compact.mjs'
 import { exportRoomContext } from './projects.mjs'
 import { relayService } from './room-relay.mjs'
 const roster = (room) => room.members.filter((m) => !m.left)
+// 不同的自定义服务商算不同成员。
+const identity = (m) =>
+  m.agent === 'custom' ? 'custom:' + m.model.split('/')[0] : m.agent
 import { mentions } from './mentions.mjs'
 function focus(room, body) {
   return [...new Set(mentions(body, roster(room)).flatMap((h) => h.ids))]
@@ -562,7 +565,7 @@ export function createRooms({ key, launch, auth, validate, transport = {} }) {
           )
           requireValue(
             roster(room).length < 7 &&
-              !roster(room).some((x) => x.agent === m.agent),
+              !roster(room).some((x) => identity(x) === identity(m)),
             translateUI('该智能体已在房间内或成员已满'),
           )
           m.i = room.members.length
