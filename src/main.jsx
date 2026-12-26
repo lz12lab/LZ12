@@ -1384,7 +1384,7 @@ function App() {
       flash(e.message)
     }
   }
-  async function send(content = text, review = false, steer = false) {
+  async function send(content = text, review = false, queue = false) {
     if (content.trim().toLowerCase() === '/compact') return compress()
     if (['agy', 'muse'].includes(active) && /^\/usage$/i.test(content.trim()))
       return showQuota(true)
@@ -1405,12 +1405,13 @@ function App() {
       if (files.length)
         return flash(translateUI('请等待当前任务完成后发送附件'))
       wait(true)
-      const r = await post(steer ? 'steer' : 'queue', {
+      const r = await post(queue || active === 'muse' ? 'queue' : 'steer', {
         id,
         text: content,
         plan,
       })
       if (r) type('')
+      if (r?.queued) flash(translateUI('当前无法插话，已排队'))
       wait(false)
       return
     }
@@ -2262,13 +2263,7 @@ function App() {
                       }
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault()
-                        send(
-                          text,
-                          false,
-                          !!chat?.busy &&
-                            active === 'codex' &&
-                            (e.ctrlKey || e.metaKey),
-                        )
+                        send(text, false, e.ctrlKey || e.metaKey)
                       }
                       if (e.key === 'Tab' && e.shiftKey) {
                         e.preventDefault()
@@ -2393,14 +2388,14 @@ function App() {
                       )}
                     {chat?.busy && text.trim() && (
                       <>
-                        <button onClick={() => send()}>
-                          {translateUI('排队')}
-                        </button>
-                        {active === 'codex' && (
-                          <button onClick={() => send(text, false, true)}>
-                            {translateUI('引导')}
+                        {active !== 'muse' && (
+                          <button onClick={() => send()}>
+                            {translateUI('插话')}
                           </button>
                         )}
+                        <button onClick={() => send(text, false, true)}>
+                          {translateUI('排队')}
+                        </button>
                       </>
                     )}
                     <button

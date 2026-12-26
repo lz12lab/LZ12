@@ -893,5 +893,9 @@
   "Docker 授权无效": "Invalid Docker grant",
   "容器已变更": "Container changed",
   "请在 Docker 管理器中为本轮选择一个容器": "Choose a container in Docker Manager for this turn.",
-  "无法核对 Docker 调用进程": "Unable to verify Docker caller"
+  "无法核对 Docker 调用进程": "Unable to verify Docker caller",
+  "当前无法插话，已排队": "Could not add to this turn. Message queued.",
+  "当前无法插话，请稍后重发": "Could not add to this turn. Send it again shortly.",
+  "当前还不能插话": "Cannot add a message yet",
+  "补充消息未被处理，请重新发送": "Your added message was not processed. Send it again."
 }

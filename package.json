@@ -1,6 +1,6 @@
 {
   "name": "lz12",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "Self-hosted agent rooms for Codex, Claude Code, Antigravity and Muse AI",
   "main": "server.mjs",
   "scripts": {

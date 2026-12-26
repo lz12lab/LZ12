@@ -11,13 +11,13 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI、Claude Code、Google 
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.2/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.1/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.2/install.sh
 less install.sh
 bash install.sh
 ```
@@ -123,6 +123,10 @@ Debian 和 Ubuntu 安装脚本优先复用已安装的官方 Chrome 稳定版。
 | --- | --- |
 | [![文件管理器](docs/images/files.png)](docs/images/files.png) | [![连接器](docs/images/connectors.png)](docs/images/connectors.png) |
 
+## 运行中插话
+
+Claude、Codex 或 Antigravity 运行时，按 Enter 或点“插话”，可把补充内容发进当前任务。助手不会中断，通常在当前步骤结束后读到。按 Ctrl+Enter（macOS 为 Command+Enter）或点“排队”，则在本轮结束后发送。Muse AI 只能排队。切换了计划模式的消息也会排队。附件、密钥引用和容器授权需等本轮结束。
+
 ## 跨助手交接
 
 等待正在运行的任务和队列结束，在输入框切换助手。发送下一条消息前，可以检查和编辑交接内容。
@@ -161,7 +165,7 @@ Debian 和 Ubuntu 安装脚本优先复用已安装的官方 Chrome 稳定版。
 `LZ12_INSTALL_DOCKER=auto`（默认）或 `0` 跳过引擎安装。如需新装用户级引擎，使用普通账号执行以下命令。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.1/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.2/install.sh
 LZ12_INSTALL_DOCKER=rootless bash install.sh
 ```
 

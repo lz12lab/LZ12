@@ -146,7 +146,9 @@ export function acpClient({
 }) {
   let seq = 0,
     block = 0,
-    streaming = false
+    streaming = false,
+    latest = 0,
+    steered = false
   const requests = new Map()
   function rpc(method, params) {
     return new Promise((resolve, reject) => {
@@ -217,6 +219,11 @@ export function acpClient({
     )
       return
     const u = p.update || {}
+    // Start a new bubble when the reply turns to a mid-turn message.
+    if (steered && u.sessionUpdate === 'agent_thought_chunk') {
+      steered = false
+      block++
+    }
     if (
       opts.team &&
       u.sessionUpdate === 'usage_update' &&
@@ -235,6 +242,30 @@ export function acpClient({
       emit('tool-' + u.toolCallId, 'tool', '', false, extra)
     }
     if (u.sessionUpdate === 'config_option_update') learn(u.configOptions || [])
+  }
+  // agy folds a prompt sent mid-turn into the running work and resolves the
+  // earlier request at once, so only the newest request ends the turn.
+  async function ask_agent(content) {
+    const n = ++latest
+    let r
+    try {
+      r = await rpc('session/prompt', { sessionId: chat.native, prompt: content })
+    } catch (e) {
+      if (n === latest) throw e
+      return
+    }
+    if (n !== latest) return
+    streaming = false
+    done(
+      r.stopReason === 'end_turn'
+        ? undefined
+        : 'Antigravity: ' + (r.stopReason || 'incomplete'),
+    )
+  }
+  function steer(text) {
+    if (!streaming) throw Error('当前还不能插话')
+    steered = true
+    ask_agent([{ type: 'text', text }]).catch((e) => done(e.message))
   }
   async function run(prompt) {
     const info = await rpc('initialize', {
@@ -320,13 +351,7 @@ export function acpClient({
           })
     ready()
     streaming = true
-    const r = await rpc('session/prompt', { sessionId, prompt: content })
-    streaming = false
-    done(
-      r.stopReason === 'end_turn'
-        ? undefined
-        : 'Antigravity: ' + (r.stopReason || 'incomplete'),
-    )
+    await ask_agent(content)
   }
-  return { receive, run }
+  return { receive, run, steer }
 }

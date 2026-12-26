@@ -407,17 +407,24 @@ async function api(action, b) {
       sync()
       return clone
     }
-    case 'steer':
-      check(
-        c?.busy &&
-          c.agent === 'codex' &&
-          b.text?.trim() &&
-          b.text.length <= 100000,
-      )
-      await jobs.get(c.id).steer(b.text)
-      c.messages.push({ type: 'user', text: b.text })
+    case 'steer': {
+      check(c?.busy && b.text?.trim() && b.text.length <= 100000)
+      // A running turn keeps its plan setting, so a change has to wait.
+      let sent = false
+      if (!!b.plan === !!c.plan)
+        try {
+          await jobs.get(c.id).steer(b.text)
+          sent = true
+        } catch {}
+      if (sent) c.messages.push({ type: 'user', text: b.text })
+      else {
+        c.queue ??= []
+        check(c.busy && c.queue.length < 20, translateUI('当前无法插话，请稍后重发'))
+        c.queue.push({ key: randomUUID(), text: b.text, plan: !!b.plan })
+      }
       sync()
-      return {}
+      return { queued: !sent }
+    }
     case 'queue': {
       check(c)
       c.queue ??= []

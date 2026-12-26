@@ -204,7 +204,9 @@ export function launch(chat, opts, update, finish) {
     messageId
   const pending = new Map(),
     items = new Map(),
-    streamed = new Set()
+    streamed = new Set(),
+    // Claude messages sent mid-turn that the CLI has not started on yet
+    steers = new Set()
   const kill = (signal) => {
     try {
       if (child.pid) process.kill(-child.pid, signal)
@@ -242,6 +244,8 @@ export function launch(chat, opts, update, finish) {
     if (ended) return
     ended = true
     clearTimeout(timed)
+    for (const p of pending.values()) p.reject(Error(translateUI('任务已结束')))
+    pending.clear()
     child.stdin.end()
     if (child.exitCode === null) {
       kill('SIGTERM')
@@ -269,7 +273,19 @@ export function launch(chat, opts, update, finish) {
       done(translateUI('已停止'))
     },
     async steer(text) {
-      if (!turn || ended || claude) throw Error(translateUI('当前还不能引导'))
+      if (ended || muse) throw Error(translateUI('当前还不能插话'))
+      if (claude) {
+        const uuid = randomUUID()
+        steers.add(uuid)
+        send({
+          type: 'user',
+          uuid,
+          message: { role: 'user', content: [{ type: 'text', text }] },
+        })
+        return
+      }
+      if (agy) return acp.steer(text)
+      if (!turn) throw Error(translateUI('当前还不能插话'))
       await rpc('turn/steer', {
         threadId: chat.native,
         expectedTurnId: turn,
@@ -515,6 +531,12 @@ export function launch(chat, opts, update, finish) {
       chat.native = x.session_id
       update()
     }
+    if (
+      x.type === 'command_lifecycle' &&
+      x.state !== 'queued' &&
+      steers.delete(x.command_uuid)
+    )
+      clearTimeout(timed)
     const e = x.event
     if (e?.type === 'message_start') {
       block++
@@ -565,6 +587,13 @@ export function launch(chat, opts, update, finish) {
         !Array.from(items.values()).some((m) => m.type === 'assistant')
       )
         emit('last', 'assistant', x.result)
+      // A message that arrived too late for this turn runs as the next one,
+      // so keep the process alive until the CLI picks it up.
+      if (!x.is_error && steers.size) {
+        clearTimeout(timed)
+        timed = setTimeout(() => done(translateUI('补充消息未被处理，请重新发送')), 30000)
+        return
+      }
       done(
         x.is_error
           ? x.result || x.errors?.join('\n') || translateUI('Claude 请求失败')

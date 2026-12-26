@@ -11,13 +11,13 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.2/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.1/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.2/install.sh
 less install.sh
 bash install.sh
 ```
@@ -122,6 +122,10 @@ These screenshots use a fictional demo project. Select an image for the full res
 | --- | --- |
 | [![File manager](docs/images/files.png)](docs/images/files.png) | [![Connectors](docs/images/connectors.png)](docs/images/connectors.png) |
 
+## Adding to a running turn
+
+While Claude, Codex or Antigravity is working, press Enter or select **Add now** to send more instructions into the current turn. The assistant reads them without stopping, usually after its current step. Press Ctrl+Enter (Command+Enter on macOS) or select **Queue** to send after the turn ends. Muse AI only queues. A message that changes plan mode is queued too. Attachments, credential references and container access wait until the turn ends.
+
 ## Working across assistants
 
 Choose the other assistant in the composer after the current task and queue finish. Preview and edit the handoff before sending. Switching alone sends nothing.
@@ -160,7 +164,7 @@ Open a container, choose **Ask AI → Ask each time → Add to chat**, review th
 Use the following command as a regular user to install a user-level engine.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.1/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.2/install.sh
 LZ12_INSTALL_DOCKER=rootless bash install.sh
 ```
 
