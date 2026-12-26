@@ -1,3 +1,4 @@
+import { translateUI } from './i18n.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
@@ -271,6 +272,7 @@ export function browser(w, dir, p) {
     count++
     try {
       const a = JSON.parse(data)
+      if (a.type === 'upload') return
       if (a.type === 'mode') {
         await change(s, a.mode)
         return
@@ -380,6 +382,14 @@ async function act(s, a) {
       break
     case 'fill':
       await page.locator(a.selector).first().fill(a.text)
+      break
+    case 'location':
+      return { content: [{ type: 'text', text: page.url() }] }
+    case 'upload':
+      // 确认期间页面可能跳转，只传到用户看到的那个来源
+      if (new URL(page.url()).origin !== new URL(a.url).origin)
+        throw Error(translateUI('页面已跳转，请重新发起上传'))
+      await page.locator(a.selector).first().setInputFiles(a.file)
       break
     case 'snapshot': {
       const t = await page.locator('body').innerText(),

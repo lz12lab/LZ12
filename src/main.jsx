@@ -8,6 +8,7 @@ import { ContextMeter } from './ContextMeter'
 import { QuotaDetails, QuotaMeter, useQuota } from './Quota'
 import MusePair from './MusePair'
 import Connectors from './Connectors'
+import Store from './Store'
 import WebSSH from './WebSSH'
 import { createPortal } from 'react-dom'
 import React, { useState as use, useRef, useEffect } from 'react'
@@ -2639,6 +2640,18 @@ function App() {
                 chooseKey({ scope: keyScope, item })
                 dialog('')
                 setTimeout(() => input.current?.focus(), 30)
+              }}
+            />
+          )}
+          {modal === 'store' && (
+            <Store
+              cwd={cwd}
+              active={active}
+              changed={() => rescan((n) => n + 1)}
+              openUrl={(url) => {
+                dialog('')
+                dest({ url })
+                pane('browser')
               }}
             />
           )}

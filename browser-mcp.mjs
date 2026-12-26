@@ -22,6 +22,11 @@ const tools = [
     'Fill a form control selected by CSS selector.',
     { selector: 'string', text: 'string' },
   ],
+  [
+    'upload',
+    'Attach a local file to a file input selected by CSS selector. path must be a non-hidden file inside the current project. The user confirms each upload.',
+    { selector: 'string', path: 'string' },
+  ],
   ['press', 'Press a keyboard key in the focused page.', { key: 'string' }],
   ['screenshot', 'Return an image of the current page.', {}],
   ['back', 'Go back in the current tab.', {}],
@@ -101,7 +106,8 @@ function run(params) {
     })
     req.on('error', reject)
     req.setTimeout(
-      params.name === 'docker_manage' ? 360000 : channel ? 120000 : 40000,
+      params.name === 'docker_manage' || params.name === 'browser_upload'
+        ? 360000 : channel ? 120000 : 40000,
       () => req.destroy(Error('Browser timeout')),
     )
     req.end(JSON.stringify({ ...params, project, captureKey }))

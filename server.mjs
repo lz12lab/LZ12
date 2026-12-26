@@ -26,6 +26,8 @@ import { launch, skills } from './agents.mjs'
 import { browser, agentAction, stopBrowsers } from './chrome-control.mjs'
 import { resources } from './resources.mjs'
 import { createStorage } from './storage.mjs'
+import { upload } from './upload.mjs'
+import { skillStore } from './skillstore.mjs'
 process.umask(0o077)
 const home = os.homedir(),
   root = import.meta.dirname,
@@ -42,6 +44,8 @@ const state = fs.existsSync(db)
   ? JSON.parse(fs.readFileSync(db))
   : { projects: [start], chats: [] }
 const storage = createStorage(home, dir)
+// LZ12_STORE 可换成自己的商店仓库或本机目录
+const shop = skillStore({ home, source: process.env.LZ12_STORE || undefined })
 state.tasks ??= []
 state.sites ??= []
 const store = projectStore(state, dir)
@@ -461,6 +465,8 @@ async function api(action, b) {
       sync()
       return {}
     }
+    case 'skillStore':
+      return shop(b)
     case 'skills':
       return skills(project(b.path), b.agent)
     case 'revokeVault':
@@ -1234,6 +1240,21 @@ http
           return yes && !res.destroyed && jobs.get(ctx.chat.id) === job
         })
         return res.end(JSON.stringify(result))
+      }
+      if (b.name === 'browser_upload') {
+        const owner = captures.get(b.captureKey),
+          job = jobs.get(owner?.id)
+        return res.end(
+          JSON.stringify(
+            await upload({
+              request: b,
+              owner,
+              job,
+              alive: () => !res.destroyed && jobs.get(owner.id) === job,
+              act: (a) => agentAction(dir, project(b.project), a),
+            }),
+          ),
+        )
       }
       const name = b.name.slice(8)
       check(

@@ -11,13 +11,13 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI、Claude Code、Google 
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.2/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.0/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.2/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -150,6 +150,12 @@ Claude、Codex 或 Antigravity 运行时，按 Enter 或点“插话”，可把
 
 每个助手有独立的原生会话，切回时可以恢复之前的上下文。代码助手会使用项目记忆和本轮消息。Muse AI 只接收选定的交接内容和本轮消息。完全交接通过文件路径引用历史附件。发送前请检查敏感信息和模型容量。
 
+## 技能商店
+
+打开**技能商店**，可浏览 [lz12lab/store](https://github.com/lz12lab/store) 里的技能和 MCP 连接器，按分类筛选，把技能装给 Claude、Codex 或 Antigravity；也可以从本机导入技能文件夹或 zip。安装前请查看文件和提示：技能可能指挥助手执行命令。设置 `LZ12_STORE` 为其他 `owner/repo` 或本机目录，可使用自己的目录。
+
+浏览器工具新增 `browser_upload`：经你在面板里确认后，把当前项目内的非隐藏文件（50 MB 以内）传到网页。
+
 ## Docker 管理器
 
 从侧边栏打开 **Docker 管理器**，选择本机引擎或 Docker CLI 已配置的 SSH、Unix 套接字上下文。默认安装会复用已有 Docker，未安装 Docker 也可使用其他工作区功能。
@@ -175,7 +181,7 @@ Claude、Codex 或 Antigravity 运行时，按 Enter 或点“插话”，可把
 `LZ12_INSTALL_DOCKER=auto`（默认）或 `0` 跳过引擎安装。如需新装用户级引擎，使用普通账号执行以下命令。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.2/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.0/install.sh
 LZ12_INSTALL_DOCKER=rootless bash install.sh
 ```
 

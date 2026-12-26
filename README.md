@@ -11,13 +11,13 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.2/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.0/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.2/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -149,6 +149,12 @@ Choose the other assistant in the composer after the current task and queue fini
 
 Each assistant keeps its own native session. Returning to an assistant can restore its previous context. Coding assistants receive project memory and the current request. Muse AI receives the selected handoff and request. Attachments from previous turns are referenced by path in full handoffs. Review logs for secrets and check your model's context limit.
 
+## Skill store
+
+Open **Skill store** to browse skills and MCP connectors from [lz12lab/store](https://github.com/lz12lab/store), filter by category, and install a skill for Claude, Codex or Antigravity. You can also import a skill folder or zip from this computer. Review the files and warnings before installing: a skill can direct an assistant to run commands. Set `LZ12_STORE` to another `owner/repo` or a local directory to use your own catalog.
+
+The browser tools include `browser_upload`, which attaches a non-hidden file from the current project (up to 50 MB) to a web page after you confirm it in LZ12.
+
 ## Docker Manager
 
 Open **Docker Manager** in the sidebar. Choose the local engine or an SSH or Unix socket context configured in the Docker CLI. The default installer reuses an available Docker installation. The rest of LZ12 also works without Docker.
@@ -174,7 +180,7 @@ Open a container, choose **Ask AI → Ask each time → Add to chat**, review th
 Use the following command as a regular user to install a user-level engine.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.7.2/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.0/install.sh
 LZ12_INSTALL_DOCKER=rootless bash install.sh
 ```
 
