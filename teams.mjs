@@ -271,7 +271,8 @@ export function createTeams({ dir, launch, auth }) {
             ? a.museModels
             : agent === 'agy'
               ? a.agyModels
-              : ['default', 'sonnet', 'opus', 'haiku'].map((id) => ({
+              : a.claudeModels ||
+                ['default', 'sonnet', 'opus', 'haiku'].map((id) => ({
                   id,
                   levels: ['low', 'medium', 'high', 'xhigh', 'max'],
                 }))

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { compact, pressure, background, roomContext } from './compact.mjs'
+import { summary } from './digest.mjs'
 import { createRooms } from './rooms.mjs'
 import os from 'node:os'
 import fs from 'node:fs'
@@ -30,6 +31,25 @@ assert(compact(c, true))
 assert.equal(c.digest.count, 2)
 assert(c.digest.text.includes('KEEP') && c.digest.text.includes('新决定'))
 assert(background(c).length < 8000)
+for (const agent of ['claude', 'codex', 'agy']) {
+  const own = {
+    agent,
+    messages: [{ type: 'user', text: 'KEEP ' + 'x'.repeat(60000) }],
+    native: 'n',
+    resumeDigest: true,
+  }
+  assert(!compact(own) && !compact(own, true))
+  assert(own.native === 'n' && !own.resumeDigest && !own.digest)
+  assert(summary(own, (k) => k).includes('KEEP') && !own.digest)
+}
+const words = {
+  messages: [
+    { type: 'user', text: 'task-scheduler-config sk-abcdefgh12345678' },
+  ],
+}
+compact(words, true)
+assert(words.digest.text.includes('task-scheduler-config'))
+assert(!words.digest.text.includes('abcdefgh'))
 const path = fs.realpathSync(fs.mkdtempSync(os.homedir() + '/.test-context-'))
 let prompt = '',
   svc

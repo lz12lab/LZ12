@@ -11,13 +11,13 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI、Claude Code、Google 
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.1/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.1/install.sh
 less install.sh
 bash install.sh
 ```
@@ -41,9 +41,9 @@ bash install.sh
 
 ### 上下文压缩和交接
 
-普通对话和群聊默认开启自动压缩。模型报告的上下文用量或本地估算预算（≈）达到 70% 时触发。空闲时点击上下文用量或输入 `/compact` 即可手动压缩。每个对话和房间都能独立关闭自动压缩。
+Claude Code、Codex 和 Antigravity 的普通对话由它们自己管理和压缩上下文；LZ12 保留原生会话，并在拿得到数据时显示模型报告的用量。
 
-LZ12 在本地增量提取目标、决定、进度和待办线索，配合近期消息使用，不额外调用模型。重要细节请对照完整记录核实。切换助手时会在交接预览中附上摘要，选择清空上下文可不传递历史。
+群聊、第三方模型和 Muse AI 仍使用 LZ12 的压缩：模型报告的上下文用量或本地估算预算（≈）达到 70% 时触发。空闲时点击上下文用量或输入 `/compact` 即可手动压缩，每个对话和房间都能独立关闭自动压缩。LZ12 在本地增量提取目标、决定、进度和待办线索，配合近期消息使用，不额外调用模型。重要细节请对照完整记录核实。切换助手时，较长的对话会在交接预览中附上摘要，选择清空上下文可不传递历史。
 
 ### Muse AI（可选）
 
@@ -129,7 +129,7 @@ Claude、Codex 或 Antigravity 运行时，按 Enter 或点“插话”，可把
 
 ## 第三方模型
 
-在**设置 → 自定义模型**中添加 OpenAI 兼容接口（例如 DeepSeek、Qwen、Kimi）：填写服务商名称、接口地址和 API Key，再手动填写或从接口获取模型名。服务商会直接显示在助手列表中，支持普通对话、交接、群聊、团队和代码审查。代码审查时由服务器收集 Git 改动，模型保持只读。图片需要在设置里按模型勾选开启。
+在**设置 → 自定义模型**中添加 OpenAI 兼容接口（例如 DeepSeek、Qwen、Kimi）：填写服务商名称、接口地址和 API Key，再手动填写或从接口获取模型名。LZ12 还会每 10 分钟读取一次接口的模型列表，自动加入新的对话模型（按名称过滤，默认不支持图片）。服务商会直接显示在助手列表中，支持普通对话、交接、群聊、团队和代码审查。代码审查时由服务器收集 Git 改动，模型保持只读。图片需要在设置里按模型勾选开启。
 
 模型由安装时附带的 [OpenCode](https://opencode.ai) 驱动。配置和密钥以明文保存在 `~/.local/state/lz12/custom-models.json`（仅当前系统账号可读），运行任务时会写入临时配置文件。消息、附件和工具读取的内容会发送给你填写的接口。Docker 授权暂不支持第三方模型。
 
@@ -181,7 +181,7 @@ Claude、Codex 或 Antigravity 运行时，按 Enter 或点“插话”，可把
 `LZ12_INSTALL_DOCKER=auto`（默认）或 `0` 跳过引擎安装。如需新装用户级引擎，使用普通账号执行以下命令。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.1/install.sh
 LZ12_INSTALL_DOCKER=rootless bash install.sh
 ```
 

@@ -54,16 +54,66 @@ function save(rows) {
   fs.writeFileSync(tmp, JSON.stringify(rows), { mode: 0o600 })
   fs.renameSync(tmp, file)
 }
+// 服务商接口返回的模型列表，缓存 10 分钟；手动添加的模型始终保留。
+const live = new Map()
+const source = (p) => p.baseURL + '\n' + p.apiKey
+const notChat = /embed|rerank|whisper|tts|transcri|speech|audio|moderation|dall-e|image|video|sora|realtime/i
+async function listModels(baseURL, apiKey) {
+  const res = await fetch(baseURL + '/models', {
+    headers: { Authorization: 'Bearer ' + apiKey },
+    redirect: 'error',
+    signal: AbortSignal.timeout(10000),
+  })
+  if (!res.ok) throw Error('HTTP ' + res.status)
+  const data = (await res.json()).data
+  return (Array.isArray(data) ? data : [])
+    .map((x) => String(x?.id || ''))
+    .filter((x) => x && x.length <= 200 && !/[\x00-\x1f]/.test(x))
+    .slice(0, 200)
+}
+export async function refreshCustom() {
+  let rows
+  try {
+    rows = load()
+  } catch {
+    return
+  }
+  await Promise.all(
+    rows.map((p) => {
+      let hit = live.get(p.id)
+      if (hit?.source !== source(p))
+        live.set(p.id, (hit = { source: source(p), ids: [], expires: 0 }))
+      if (!hit.pending && Date.now() > hit.expires)
+        hit.pending = listModels(p.baseURL, p.apiKey)
+          .then((ids) => {
+            hit.ids = ids.filter((id) => !notChat.test(id))
+            hit.expires = Date.now() + 600000
+          })
+          // 失败时沿用上次结果，1 分钟后再试。
+          .catch(() => (hit.expires = Date.now() + 60000))
+          .finally(() => (hit.pending = null))
+      return hit.pending
+    }),
+  )
+}
+function allModels(p) {
+  const hit = live.get(p.id)
+  const ids = hit?.source === source(p) ? hit.ids : []
+  return [
+    ...p.models,
+    ...ids
+      .filter((id) => !p.models.some((m) => m.id === id))
+      .map((id) => ({ id, name: id, vision: false })),
+  ]
+}
 const findProvider = (rows, id) =>
   rows.find((x) => x.id === id || x.aliases?.includes(id))
 // 模型引用格式为 “服务商id/模型名”，模型名本身可以带斜杠。
 export function resolveCustom(ref) {
   const [id, ...rest] = String(ref || '').split('/')
   const provider = findProvider(load(), id)
-  const model = rest.length
-    ? rest.join('/')
-      ? provider?.models.find((m) => m.id === rest.join('/'))
-      : provider?.models[0]
+  const model = rest.join('/')
+    ? provider && allModels(provider).find((m) => m.id === rest.join('/'))
     : provider?.models[0]
   if (!model) throw Error(translateUI('这个自定义模型已删除，请重新选择'))
   return { ref: provider.id + '/' + model.id, provider, model }
@@ -76,15 +126,14 @@ export function customName(ref) {
 export function customStatus() {
   // The key never leaves the server.
   const rows = load()
-  const customProviders = rows.map(
-    ({ id, label, baseURL, models, aliases = [] }) => ({
-      id,
-      label,
-      baseURL,
-      models,
-      aliases,
-    }),
-  )
+  const customProviders = rows.map((p) => ({
+    id: p.id,
+    label: p.label,
+    baseURL: p.baseURL,
+    models: allModels(p),
+    saved: p.models,
+    aliases: p.aliases || [],
+  }))
   const customModels = customProviders.flatMap((p) =>
     p.models.map((m) => ({
       id: p.id + '/' + m.id,
@@ -129,24 +178,14 @@ async function fetchModels(b) {
   const old = b.id ? findProvider(load(), b.id) : null
   const baseURL = address(b.baseURL)
   const apiKey = keyFor(b.apiKey, old, baseURL)
-  let data
+  let found
   try {
-    const res = await fetch(baseURL + '/models', {
-      headers: { Authorization: 'Bearer ' + apiKey },
-      redirect: 'error',
-      signal: AbortSignal.timeout(10000),
-    })
-    if (!res.ok) throw Error('HTTP ' + res.status)
-    data = (await res.json()).data
+    found = await listModels(baseURL, apiKey)
   } catch (e) {
     throw Error(
       translateUI('获取模型列表失败，可以手动填写') + ' · ' + e.message,
     )
   }
-  const found = (Array.isArray(data) ? data : [])
-    .map((x) => String(x?.id || ''))
-    .filter((x) => x && x.length <= 200)
-    .slice(0, 200)
   if (!found.length) throw Error(translateUI('接口没有返回模型，请手动填写'))
   return { found }
 }

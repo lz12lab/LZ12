@@ -5,6 +5,8 @@ import { translateUI } from './i18n.mjs'
 import { tr, label as vaultLabel } from '../vault/locale.mjs'
 import { language, switchLanguage } from './i18n.mjs'
 import { ContextMeter } from './ContextMeter'
+import { selfManaged } from '../pressure.mjs'
+import { summary } from '../digest.mjs'
 import { QuotaDetails, QuotaMeter, useQuota } from './Quota'
 import MusePair from './MusePair'
 import Connectors from './Connectors'
@@ -607,7 +609,10 @@ function handoffText(c, to, compact = false) {
     c.messages.slice(c.memoryStart || 0).find((m) => m.type === 'user')?.text ||
     ''
   return [
-    c.digest?.text && translateUI('历史摘要（仅供参考）\n') + c.digest.text,
+    selfManaged(c)
+      ? chunk.filter((m) => m.type === 'user').length > 5 &&
+        translateUI('历史摘要（仅供参考）\n') + summary(c, translateUI)
+      : c.digest?.text && translateUI('历史摘要（仅供参考）\n') + c.digest.text,
     last < 0 && chunk.filter((m) => m.type === 'user').length > 5
       ? translateUI('最初目标：') + first.slice(0, 1200)
       : '',
@@ -856,11 +861,13 @@ function App() {
         ? auth.museModels || []
         : active === 'agy'
           ? auth.agyModels || []
-          : ['default', 'sonnet', 'opus', 'haiku'].map((id, i) => ({
-              id,
-              label: [translateUI('自动选择'), 'Sonnet', 'Opus', 'Haiku'][i],
-              levels: ['low', 'medium', 'high', 'xhigh', 'max'],
-            }))
+          : auth.claudeModels || [
+              {
+                id: 'default',
+                label: translateUI('自动选择'),
+                levels: ['low', 'medium', 'high', 'xhigh', 'max'],
+              },
+            ]
   const pref = prefs[active] || {},
     model = models.find((m) => m.id === pref.model) || models[0],
     effort = model?.levels.includes(pref.effort)
@@ -1230,7 +1237,11 @@ function App() {
             { name: 'review', description: translateUI('审查代码更改') },
             { name: 'skills', description: translateUI('浏览技能') },
             { name: 'new', description: translateUI('新对话') },
-          ].filter((v) => v.name.startsWith(token.slice(1)))
+          ].filter(
+            (v) =>
+              v.name.startsWith(token.slice(1)) &&
+              !(v.name === 'compact' && selfManaged(chat || { agent: active })),
+          )
         : matching
   const visible = token && !modal && menu !== 'dismiss' && suggestions.length
   useEffect(() => {
@@ -1407,6 +1418,10 @@ function App() {
     attach(f)
   }
   async function compress(auto) {
+    if (chat && selfManaged(chat)) {
+      if (text.trim().toLowerCase() === '/compact') type('')
+      return flash(translateUI('这个助手会自己压缩上下文，无需手动操作'))
+    }
     if (!chat || busy || pending || chat.fork || chat.queue?.length)
       return flash(translateUI('请先完成对话、交接或队列'))
     try {
@@ -2697,7 +2712,7 @@ function App() {
                         mode,
                         text:
                           mode === 'full'
-                            ? (chat.digest?.text
+                            ? (!selfManaged(chat) && chat.digest?.text
                                 ? translateUI('历史摘要（仅供参考）\n') +
                                   chat.digest.text +
                                   '\n\n'

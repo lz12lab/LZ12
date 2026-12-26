@@ -62,12 +62,18 @@ export default function CustomModels({ providers, installed, post, changed }) {
             {p.label}
             <br />
             <small>
-              {p.models.map((m) => m.name || m.id).join(translateUI('、'))} · {p.baseURL}
+              {(p.saved || p.models)
+                .map((m) => m.name || m.id)
+                .join(translateUI('、'))}
+              {p.models.length > (p.saved || p.models).length &&
+                translateUI('，另有自动获取：') +
+                  (p.models.length - p.saved.length)}{' '}
+              · {p.baseURL}
             </small>
           </div>
           <button
             className="end"
-            onClick={() => setForm({ ...p, apiKey: '' })}
+            onClick={() => setForm({ ...p, models: p.saved || p.models, apiKey: '' })}
           >
             {translateUI('编辑')}
           </button>

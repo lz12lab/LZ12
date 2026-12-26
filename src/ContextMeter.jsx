@@ -1,10 +1,23 @@
 import { translateUI } from './i18n.mjs'
 import React from 'react'
-import { pressure } from '../pressure.mjs'
+import { pressure, selfManaged } from '../pressure.mjs'
 export function ContextMeter({ value, disabled, onChange }) {
   const { actual, percent } = pressure(value)
   const count = value.digest?.count || 0
   const active = value.autoCompact !== false
+  if (selfManaged(value))
+    return actual ? (
+      <span className="context-meter">
+        <span
+          title={translateUI(
+            '模型报告的 Token 用量，接近上限时助手会自己压缩',
+          )}
+        >
+          {translateUI('上下文')}
+          {percent}%
+        </span>
+      </span>
+    ) : null
   return (
     <span className="context-meter">
       <button

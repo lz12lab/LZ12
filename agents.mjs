@@ -122,8 +122,9 @@ export function launch(chat, opts, update, finish) {
             ? ['--resume', chat.native]
             : []),
         ...(opts.model === 'default' ? [] : ['--model', opts.model]),
-        '--effort',
-        opts.effort,
+        ...(opts.effort && opts.effort !== 'none'
+          ? ['--effort', opts.effort]
+          : []),
       ]
     : ['app-server', '--listen', 'stdio://']
   const bridge = {
@@ -214,6 +215,7 @@ export function launch(chat, opts, update, finish) {
     streamed = new Set(),
     // Claude messages sent mid-turn that the CLI has not started on yet
     steers = new Set()
+  let mainModel
   const kill = (signal) => {
     try {
       if (child.pid) process.kill(-child.pid, signal)
@@ -574,6 +576,16 @@ export function launch(chat, opts, update, finish) {
     if (e?.delta?.text) streamed.add(messageId)
     if (e?.delta?.text)
       emit(block + ':' + e.index, 'assistant', e.delta.text, true)
+    // Context size is the last main-thread request, cached tokens included.
+    if (x.type === 'assistant' && !x.parent_tool_use_id && x.message?.usage) {
+      const u = x.message.usage
+      chat.usage =
+        (u.input_tokens || 0) +
+        (u.cache_read_input_tokens || 0) +
+        (u.cache_creation_input_tokens || 0) +
+        (u.output_tokens || 0)
+      mainModel = x.message.model
+    }
     if (x.type === 'assistant')
       x.message.content.forEach((c, i) => {
         // The CLI sends one event per content block, so `i` is not the
@@ -610,7 +622,12 @@ export function launch(chat, opts, update, finish) {
             true,
           )
     if (x.type === 'result') {
-      chat.usage = x.usage?.input_tokens
+      if (opts.team) chat.usage = x.usage?.input_tokens
+      const windows = Object.entries(x.modelUsage || {})
+      const own = windows.find(
+        ([name]) => mainModel && name.startsWith(mainModel),
+      )
+      if (own?.[1].contextWindow) chat.context = own[1].contextWindow
       if (
         !x.is_error &&
         !Array.from(items.values()).some((m) => m.type === 'assistant')

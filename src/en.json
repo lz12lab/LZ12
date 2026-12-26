@@ -706,7 +706,6 @@
   "[已隐藏]": "[redacted]",
   "修改文件 ": "File changed: ",
   "最初目标\n": "Initial goal\n",
-  "用户要求与决定摘录\n": "Requirements and decisions\n",
   "近期进度\n": "Recent progress\n",
   "待办线索（需核对是否已完成）\n": "Possible next steps (verify completion)\n",
   "\n\n最近对话\n": "\n\nRecent conversation\n",
@@ -1034,5 +1033,9 @@
   "文件超过 50 MB": "File exceeds 50 MB",
   "只能在进行中的任务里上传文件": "Files can only be uploaded during a running task",
   "用户未批准上传": "Upload was not approved",
-  "页面已跳转，请重新发起上传": "The page changed. Start the upload again."
+  "页面已跳转，请重新发起上传": "The page changed. Start the upload again.",
+  "这个助手会自己压缩上下文，无需手动操作": "This assistant compacts its own context. No manual step is needed.",
+  "模型报告的 Token 用量，接近上限时助手会自己压缩": "Token usage reported by the model. The assistant compacts near the limit.",
+  "用户原话与决定摘录\n": "User messages and decisions\n",
+  "，另有自动获取：": ", plus auto-fetched: "
 }

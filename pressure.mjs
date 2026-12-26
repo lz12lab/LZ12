@@ -1,3 +1,6 @@
+// Claude, Codex and AGY compact their own sessions, so their single chats are never compacted here.
+export const selfManaged = (c) =>
+  !c.members && ['claude', 'codex', 'agy'].includes(c.agent)
 export function pressure(c) {
   const d = c.digest
   const start = d?.through ?? c.memoryStart ?? 0

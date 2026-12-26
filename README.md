@@ -11,13 +11,13 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.1/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.1/install.sh
 less install.sh
 bash install.sh
 ```
@@ -53,9 +53,9 @@ Open **Agent teams → New room**. Name the room, choose its working folder, and
 
 ### Context and handoffs
 
-Ordinary chats and rooms automatically compact at 70% of the reported context window or an estimated local budget (≈). Click the context meter or type `/compact` when idle. Toggle automatic compaction separately for each chat or room.
+Claude Code, Codex and Antigravity manage and compact their own context in ordinary chats; LZ12 keeps their native session and shows the usage the model reports, when available.
 
-LZ12 extracts goals, decisions, progress and possible tasks locally, then combines the summary with recent messages. No extra model call is needed. Check important details against the full history. Handoff previews include the summary unless you clear context. Review the preview before changing providers.
+Agent rooms, third-party models and Muse AI still use LZ12's compaction at 70% of the reported context window or an estimated local budget (≈). Click the context meter or type `/compact` when idle, and toggle automatic compaction per chat or room. LZ12 extracts goals, decisions, progress and possible tasks locally, then combines the summary with recent messages. No extra model call is needed. Check important details against the full history. Handoff previews include a summary of long chats unless you clear context. Review the preview before changing providers.
 
 ### Muse AI (optional)
 
@@ -128,7 +128,7 @@ While Claude, Codex or Antigravity is working, press Enter or select **Add now**
 
 ## Third-party models
 
-Add an OpenAI-compatible endpoint (DeepSeek, Qwen, Kimi and others) under **Settings → Custom models**. Enter a provider name, base URL and API key, then type the model IDs or fetch them from the endpoint. Each provider appears in the assistant list and works in chats, handoffs, agent rooms, teams and code review. For reviews the server collects the Git changes and the model stays read-only. Image input is enabled per model.
+Add an OpenAI-compatible endpoint (DeepSeek, Qwen, Kimi and others) under **Settings → Custom models**. Enter a provider name, base URL and API key, then type the model IDs or fetch them from the endpoint. LZ12 also reads the endpoint's model list every 10 minutes and adds new chat models (filtered by name, without image input). Each provider appears in the assistant list and works in chats, handoffs, agent rooms, teams and code review. For reviews the server collects the Git changes and the model stays read-only. Image input is enabled per model.
 
 These models run through [OpenCode](https://opencode.ai), installed with LZ12. Settings and keys are stored unencrypted in `~/.local/state/lz12/custom-models.json`, readable only by your system account, and written to a temporary config file while a task runs. Messages, attachments and file contents read by tools are sent to the endpoint you configure. Docker access grants do not support third-party models yet.
 
@@ -180,7 +180,7 @@ Open a container, choose **Ask AI → Ask each time → Add to chat**, review th
 Use the following command as a regular user to install a user-level engine.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.1/install.sh
 LZ12_INSTALL_DOCKER=rootless bash install.sh
 ```
 

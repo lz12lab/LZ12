@@ -1,6 +1,6 @@
 import { dockerService, dockerTarget } from './docker.mjs'
 import { watchTailnet, trustedRequest } from './tailscale.mjs'
-import { compact, background } from './compact.mjs'
+import { compact, background, selfManaged } from './compact.mjs'
 import { trustedPeer } from './vault/peer.mjs'
 import {
   withVault,
@@ -167,12 +167,15 @@ import { quota } from './usage.mjs'
 import { museStatus } from './muse.mjs'
 import {
   customStatus,
+  refreshCustom,
   manageCustom,
   resolveCustom,
   reviewContext,
 } from './custom.mjs'
+import { claudeModels } from './claude-models.mjs'
+refreshCustom()
 async function auth() {
-  const [museAgent, googleAgent, codex, claude] = await Promise.all([
+  const [museAgent, googleAgent, codex, claude, claudeNames] = await Promise.all([
     museStatus(),
     antigravityStatus(exec),
     exec('codex', ['login', 'status']).then(
@@ -183,8 +186,15 @@ async function auth() {
       (s) => !!JSON.parse(s).loggedIn,
       () => false,
     ),
+    claudeModels(3000),
+    // A slow provider must not hold up the page; the next refresh includes it.
+    Promise.race([
+      refreshCustom(),
+      new Promise((r) => setTimeout(r, 3000).unref()),
+    ]),
   ])
   return {
+    claudeModels: claudeNames,
     ...museAgent,
     codex,
     claude,
@@ -622,6 +632,10 @@ async function api(action, b) {
         translateUI('请先等待对话和队列结束'),
       )
       project(c.path)
+      check(
+        !selfManaged(c),
+        translateUI('这个助手会自己压缩上下文，无需手动操作'),
+      )
       if (typeof b.auto === 'boolean') c.autoCompact = b.auto
       const changed = compact(c, b.auto === undefined)
       c.updated = Date.now()
@@ -743,7 +757,7 @@ async function api(action, b) {
               ]
             : agent === 'codex'
               ? models().map((m) => m.id)
-              : ['default', 'sonnet', 'opus', 'haiku']
+              : (await claudeModels()).map((m) => m.id)
         ).includes(b.model),
         translateUI('请选择可用模型'),
       )

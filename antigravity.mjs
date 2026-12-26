@@ -247,12 +247,11 @@ export function acpClient({
       block++
     }
     if (
-      (opts.team || custom) &&
       u.sessionUpdate === 'usage_update' &&
       Number.isFinite(u.used)
     ) {
       chat.usage = u.used
-      if (custom) chat.context = u.size || undefined
+      if (!opts.team) chat.context = u.size || undefined
     }
     if (u.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text')
       emit('agy-' + block, 'assistant', u.content.text, true)

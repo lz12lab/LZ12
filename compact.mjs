@@ -1,45 +1,14 @@
-import { pressure } from './pressure.mjs'
-export { pressure }
+import { pressure, selfManaged } from './pressure.mjs'
+import { clip, row, extract } from './digest.mjs'
+export { pressure, selfManaged }
 import { translateUI as fallback } from './i18n.mjs'
 // Incremental extractive memory. Only visible dialogue and explicit file edits enter the digest.
-const clip = (s, n) =>
-  s.length <= n
-    ? s
-    : s.slice(0, Math.floor(n * 0.65)) + ' … ' + s.slice(-Math.floor(n * 0.35))
-function clean(s) {
-  return String(s || '')
-    .replace(
-      /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/gi,
-      fallback('[已隐藏]'),
-    )
-    .replace(
-      /(?:Bearer\s+|sk-|ghp_|github_pat_)[\w.\/+=-]{8,}|(?:密码|令牌|api[_-]?key|password|token|secret)\s*[:=：]\s*\S+/gi,
-      fallback('[已隐藏]'),
-    )
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-function row(c, m) {
-  if (m.error || m.partial) return
-  const user = c.members ? m.i === -1 : m.type === 'user'
-  if (
-    !c.members &&
-    !user &&
-    m.type !== 'assistant' &&
-    !m.progressText &&
-    !m.editPath
-  )
-    return
-  const text = clean(
-    m.editPath ? fallback('修改文件 ') + m.editPath : m.progressText || m.text,
-  )
-  if (!text) return
-  const from = user
-    ? fallback('用户')
-    : c.members?.[m.i]?.role || m.agent || fallback('助手')
-  return { user, from, text }
-}
 export function compact(c, force = false) {
+  if (selfManaged(c)) {
+    // The native session is still intact; do not replace it with an old extract.
+    delete c.resumeDigest
+    return false
+  }
   const old = c.digest,
     start = old?.through ?? c.memoryStart ?? 0
   if (
@@ -47,49 +16,7 @@ export function compact(c, force = false) {
     (!force && (c.autoCompact === false || !pressure(c).needed))
   )
     return false
-  const d = {
-    goal: old?.goal || '',
-    decisions: [...(old?.decisions || [])],
-    tasks: [...(old?.tasks || [])],
-    progress: [...(old?.progress || [])],
-    through: c.messages.length,
-    count: (old?.count || 0) + 1,
-  }
-  const add = (arr, x, n) => {
-    if (!arr.includes(x)) arr.push(x)
-    if (arr.length > n) arr.shift()
-  }
-  for (let i = start; i < d.through; i++) {
-    const x = row(c, c.messages[i])
-    if (!x) continue
-    if (x.user && !d.goal) d.goal = clip(x.text, 350)
-    const who = clip(clean(x.from), 32) + ' · '
-    const lines = x.text.split(/(?<=[。！？!?；])\s*|(?<=\.)\s+/u)
-    const todo = lines.find((t) =>
-      /待办|接下来|尚未|还需|未完成|下一步|阻塞|\btodo\b|next step|pending|blocked/i.test(
-        t,
-      ),
-    )
-    const decision = lines.find((t) =>
-      /决定|改为|必须|不要|保留|禁止|要求|采用|确认|决定|must|decided|require|avoid|never/i.test(
-        t,
-      ),
-    )
-    if (todo) add(d.tasks, who + clip(todo, 160), 4)
-    if (x.user || decision)
-      add(d.decisions, who + clip(decision || x.text, 190), 5)
-    if (!x.user) add(d.progress, who + clip(x.text, 210), 4)
-  }
-  d.text = [
-    d.goal && fallback('最初目标\n') + d.goal,
-    d.decisions.length &&
-      fallback('用户要求与决定摘录\n') + d.decisions.join('\n'),
-    d.progress.length && fallback('近期进度\n') + d.progress.join('\n'),
-    d.tasks.length &&
-      fallback('待办线索（需核对是否已完成）\n') + d.tasks.join('\n'),
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  const d = extract(c, old, start, fallback)
   if (!d.text) return false
   c.digest = d
   delete c.usage
@@ -111,7 +38,7 @@ export function background(c) {
     i >= (c.memoryStart || 0) && recent.length < 6;
     i--
   ) {
-    const x = row(c, c.messages[i])
+    const x = row(c, c.messages[i], fallback)
     if (!x) continue
     const line = x.from + ' · ' + clip(x.text, 1000)
     if (size + line.length > 4000) break
