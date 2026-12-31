@@ -10,6 +10,14 @@ import { summary } from '../digest.mjs'
 import { QuotaDetails, QuotaMeter, useQuota } from './Quota'
 import MusePair from './MusePair'
 import Connectors from './Connectors'
+import {
+  MAX_FILE,
+  sameFile,
+  useUploads,
+  startUpload,
+  cancelUpload,
+  uploadRef,
+} from './uploads.js'
 import Store from './Store'
 import WebSSH from './WebSSH'
 import { createPortal } from 'react-dom'
@@ -86,6 +94,7 @@ import {
   Shell,
   Browser,
   name,
+  setAliases,
 } from './panels'
 import './style.css'
 import './desktop.css'
@@ -739,6 +748,8 @@ function App() {
     [mode, permission] = persistent('permission', 'default'),
     [prefs, settings] = persistent('prefs', {}),
     [renaming, rename] = use('')
+  setAliases(state.projectNames)
+  const uploadOf = useUploads()
   const input = useRef(),
     upload = useRef(),
     log = useRef(),
@@ -1412,10 +1423,13 @@ function App() {
     show('handoff')
   }
   function addFiles(arr) {
-    const f = [...files, ...arr]
-    if (f.reduce((n, x) => n + x.size, 0) > 12000000)
-      return flash(translateUI('附件总大小不能超过 12 MB'))
-    attach(f)
+    const added = []
+    for (const x of arr) {
+      if (x.size > MAX_FILE) flash(translateUI('单个文件不能超过 2 GB'))
+      else if (![...files, ...added].some((y) => sameFile(x, y))) added.push(x)
+    }
+    added.forEach(startUpload)
+    attach([...files, ...added])
   }
   async function compress(auto) {
     if (chat && selfManaged(chat)) {
@@ -1476,22 +1490,9 @@ function App() {
     open('')
     follow.current = true
     try {
-      const payload = await Promise.all(
-        files.map(
-          (f) =>
-            new Promise((resolve, reject) => {
-              const r = new FileReader()
-              r.onload = () =>
-                resolve({
-                  name: f.name,
-                  mime: f.type,
-                  data: r.result.split(',')[1],
-                })
-              r.onerror = reject
-              r.readAsDataURL(f)
-            }),
-        ),
-      )
+      const payload = files.map(uploadRef)
+      if (payload.some((x) => !x))
+        throw Error(translateUI('附件还在上传，请稍候'))
       const r = await api('send', {
         dockerGrant:
           !review && content === text && dockerGrant?.scope === keyScope
@@ -1526,6 +1527,8 @@ function App() {
       stick(true)
     } catch (e) {
       flash(e.message)
+      // The server may have purged a partial file; check again and re-send
+      files.filter(uploadRef).forEach(startUpload)
     } finally {
       wait(false)
     }
@@ -2232,18 +2235,42 @@ function App() {
                   )}
                   {!!files.length && (
                     <div className="attachments">
-                      {files.map((f, i) => (
-                        <button
-                          key={i}
-                          onClick={() =>
-                            attach(files.filter((_, j) => j !== i))
-                          }
-                        >
-                          <FileText />
-                          {f.name}
-                          <X />
-                        </button>
-                      ))}
+                      {files.map((f, i) => {
+                        const job = uploadOf(f)
+                        const percent = f.size
+                          ? Math.floor(((job?.sent || 0) / f.size) * 100)
+                          : 0
+                        return (
+                          <span className="upload" key={i}>
+                            <button
+                              title={job?.error || f.name}
+                              onClick={() => {
+                                cancelUpload(f)
+                                attach(files.filter((_, j) => j !== i))
+                              }}
+                            >
+                              <FileText />
+                              <span className="clip">{f.name}</span>
+                              {job?.status === 'uploading' && (
+                                <small>{percent}%</small>
+                              )}
+                              {job?.status === 'waiting' && (
+                                <small>{translateUI('等待网络')}{' '}{percent}%</small>
+                              )}
+                              {job?.status === 'error' && (
+                                <small className="failed">{job.error || translateUI('上传失败')}</small>
+                              )}
+                              <X />
+                              {job && job.status !== 'done' && (
+                                <i style={{ width: percent + '%' }} />
+                              )}
+                            </button>
+                            {job?.status === 'error' && (
+                              <button onClick={() => startUpload(f)}>{translateUI('重试')}</button>
+                            )}
+                          </span>
+                        )
+                      })}
                     </div>
                   )}
                   {!!visible && (
@@ -2965,6 +2992,28 @@ function App() {
             <>
               <h3>{name(renaming)}</h3>
               <p>{renaming}</p>
+              <form
+                className="inline"
+                key={renaming}
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  const title = e.target.elements.title.value
+                  if (
+                    await post('renameProject', { path: renaming, name: title })
+                  )
+                    dialog('')
+                }}
+              >
+                <input
+                  name="title"
+                  maxLength={60}
+                  aria-label={translateUI('项目名称')}
+                  defaultValue={name(renaming)}
+                />
+                <button className="primary">{translateUI('保存')}</button>
+              </form>
+              <p>{translateUI('只改面板里显示的名称，文件夹不变。留空恢复原名。')}</p>
+              <hr />
               <button
                 onClick={async () => {
                   if (await post('hide', { path: renaming }))

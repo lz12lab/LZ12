@@ -32,7 +32,11 @@ export async function api(action, data = {}) {
   return json
 }
 export const socket = (route) => new WebSocket('ws://' + location.host + route)
-export const name = (p) => p?.split('/').pop() || ''
+let aliases = {}
+export const setAliases = (a) => {
+  aliases = a || {}
+}
+export const name = (p) => aliases[p] || p?.split('/').pop() || ''
 export const parent = (p) => p.split('/').slice(0, -1).join('/')
 export function Icon({ icon: I, title, active, ...props }) {
   return (

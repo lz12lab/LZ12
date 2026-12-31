@@ -1037,5 +1037,18 @@
   "这个助手会自己压缩上下文，无需手动操作": "This assistant compacts its own context. No manual step is needed.",
   "模型报告的 Token 用量，接近上限时助手会自己压缩": "Token usage reported by the model. The assistant compacts near the limit.",
   "用户原话与决定摘录\n": "User messages and decisions\n",
-  "，另有自动获取：": ", plus auto-fetched: "
+  "，另有自动获取：": ", plus auto-fetched: ",
+  "项目名称": "Project name",
+  "只改面板里显示的名称，文件夹不变。留空恢复原名。": "Only changes the name shown in the panel; the folder stays the same. Leave empty to restore the original name.",
+  "单个文件不能超过 2 GB": "Each file must be 2 GB or smaller",
+  "附件还在上传，请稍候": "Attachments are still uploading",
+  "附件没有传完或已过期，请重新添加": "The attachment is incomplete or has expired. Please add it again",
+  "等待网络": "Waiting for network",
+  "上传失败": "Upload failed",
+  "上传编号无效": "Invalid upload ID",
+  "上传内容超出文件大小": "Upload exceeds the file size",
+  "请求内容过大": "Request is too large",
+  "排队中": "Queued",
+  "正在保存": "Saving",
+  "取消上传": "Cancel upload"
 }

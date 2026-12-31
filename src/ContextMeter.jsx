@@ -7,7 +7,7 @@ export function ContextMeter({ value, disabled, onChange }) {
   const active = value.autoCompact !== false
   if (selfManaged(value))
     return actual ? (
-      <span className="context-meter">
+      <span className="context-meter plain">
         <span
           title={translateUI(
             '模型报告的 Token 用量，接近上限时助手会自己压缩',

@@ -23,6 +23,12 @@ import {
   CornerDownLeft,
 } from 'lucide-react'
 import { api, Icon, parent, name } from './panels'
+import {
+  useDriveUploads,
+  addDriveUploads,
+  cancelDriveUpload,
+  retryDriveUpload,
+} from './uploads.js'
 const act = (data) => api('storage', data)
 const size = (n) =>
   n < 1024
@@ -153,26 +159,10 @@ export default function Storage({
       refresh()
     })
   }
-  function send(files) {
-    run(async () => {
-      try {
-        for (const f of files) {
-          wait(translateUI('正在上传 ') + f.name)
-          const r = await fetch(
-            '/upload?' + new URLSearchParams({ path, name: f.name }),
-            {
-              method: 'POST',
-              headers: { 'X-LZ12': '1', 'X-LZ12-Language': language },
-              body: f,
-            },
-          )
-          if (!r.ok) throw Error((await r.json()).error)
-        }
-      } finally {
-        refresh()
-      }
-    })
-  }
+  const uploads = useDriveUploads()
+  useEffect(() => {
+    if (uploads.finished) refresh()
+  }, [uploads.finished])
   function prompt(op, v = '') {
     ask(op)
     type(v)
@@ -375,6 +365,47 @@ export default function Storage({
                     }}
                   />
                 </div>
+                {!!uploads.items.length && (
+                  <div className="driveUploads">
+                    {uploads.items.map(({ file, path: to, item, job }) => {
+                      const percent = file.size
+                        ? Math.floor(((job?.sent || 0) / file.size) * 100)
+                        : 0
+                      return (
+                        <div key={to + '/' + file.name} title={to}>
+                          <span className="clip">{file.name}</span>
+                          <small
+                            className={job?.status === 'error' ? 'failed' : ''}
+                          >
+                            {!job
+                              ? translateUI('排队中')
+                              : job.status === 'error'
+                                ? job.error || translateUI('上传失败')
+                                : job.status === 'waiting'
+                                  ? translateUI('等待网络') +
+                                    ' ' +
+                                    percent +
+                                    '%'
+                                  : job.status === 'saving'
+                                    ? translateUI('正在保存')
+                                    : percent + '%'}
+                          </small>
+                          {job?.status === 'error' && (
+                            <button onClick={() => retryDriveUpload(item)}>
+                              {translateUI('重试')}
+                            </button>
+                          )}
+                          <Icon
+                            icon={X}
+                            title={translateUI('取消上传')}
+                            onClick={() => cancelDriveUpload(item)}
+                          />
+                          <i style={{ width: percent + '%' }} />
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
                 {!bin && (
                   <div className="driveTop actions">
                     <button onClick={() => prompt('new')}>
@@ -391,7 +422,7 @@ export default function Storage({
                       multiple
                       ref={upload}
                       onChange={(e) => {
-                        send(Array.from(e.target.files))
+                        addDriveUploads(Array.from(e.target.files), path)
                         e.target.value = ''
                       }}
                     />

@@ -762,3 +762,65 @@ select {
 .below>.quota-meter{font-size:11px;color:var(--muted);padding:3px 5px;min-height:22px;white-space:nowrap}
 .below>.quota-meter.low{color:#d9534f}
 .below:has(.quota-meter){flex-wrap:wrap}
+.context-meter.plain{font-size:11px;color:var(--muted);padding:3px 5px;min-height:22px;white-space:nowrap}
+.below>.context-meter.plain{padding:3px 5px}
+@media(max-width:720px){.context-meter.plain{order:0;flex-basis:auto}.below:has(.context-meter.plain)>.end{display:none}}
+
+.attachments .upload {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+}
+.attachments .upload > button:first-child {
+  position: relative;
+  min-width: 0;
+}
+.attachments .upload .clip {
+  max-width: 240px;
+}
+.attachments .upload small {
+  color: var(--muted);
+}
+.attachments .upload small.failed {
+  color: #d44;
+}
+.attachments .upload i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: #2f7d4f;
+  transition: width 0.2s;
+}
+
+.driveUploads {
+  max-height: 180px;
+  overflow: auto;
+  padding: 4px 12px;
+}
+.driveUploads > div {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0 5px;
+  font-size: 12px;
+}
+.driveUploads .clip {
+  flex: 1;
+  min-width: 0;
+}
+.driveUploads small {
+  color: var(--muted);
+}
+.driveUploads small.failed {
+  color: #d44;
+}
+.driveUploads i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: #2f7d4f;
+  transition: width 0.2s;
+}

@@ -27,6 +27,7 @@ import { browser, agentAction, stopBrowsers } from './chrome-control.mjs'
 import { resources } from './resources.mjs'
 import { createStorage } from './storage.mjs'
 import { upload } from './upload.mjs'
+import { chatUploads, MAX_INLINE_IMAGE } from './chat-upload.mjs'
 import { skillStore } from './skillstore.mjs'
 process.umask(0o077)
 const home = os.homedir(),
@@ -38,6 +39,8 @@ const host = process.env.LZ12_HOST || '127.0.0.1',
   origin = 'http://' + host + ':' + port
 const peers = new Set([process.env.LZ12_PEER || '127.0.0.1'])
 fs.mkdirSync(dir + '/uploads', { recursive: true })
+const uploads = chatUploads(dir)
+const driveUploads = chatUploads(dir, 'partial-files', Number.MAX_SAFE_INTEGER)
 const start = home + '/Documents/LZ12'
 fs.mkdirSync(start, { recursive: true })
 const state = fs.existsSync(db)
@@ -529,6 +532,16 @@ async function api(action, b) {
       sync()
       return { path: p }
     }
+    case 'renameProject': {
+      check(state.projects.includes(b.path), translateUI('先打开项目'))
+      const title = String(b.name ?? '').trim().slice(0, 60)
+      state.projectNames ??= {}
+      if (title && title !== path.basename(b.path))
+        state.projectNames[b.path] = title
+      else delete state.projectNames[b.path]
+      sync()
+      return {}
+    }
     case 'hide':
       if (!offline.has(b.path))
         check(
@@ -704,6 +717,15 @@ async function api(action, b) {
             'none',
           ].includes(b.effort),
       )
+      // Attachments are finished chunked uploads; inline data is still accepted
+      const attached = (b.files || []).map((f) => {
+        const source = f.upload ? uploads.claim(f.upload, f.size) : null
+        return {
+          ...f,
+          source,
+          bytes: source ? f.size : Buffer.byteLength(f.data, 'base64'),
+        }
+      })
       const museAgent = agent === 'muse' ? await museStatus() : null
       if (museAgent) {
         check(
@@ -718,7 +740,7 @@ async function api(action, b) {
           !b.files?.length ||
             (b.files.length === 1 &&
               /^image\/(jpeg|png|gif|webp)$/.test(b.files[0].mime) &&
-              Buffer.byteLength(b.files[0].data, 'base64') <= 2097152),
+              attached[0].bytes <= 2097152),
           translateUI(
             'Muse AI 每次仅支持一张不超过 2 MiB 的 PNG、JPEG、GIF 或 WebP 图片。',
           ),
@@ -840,19 +862,21 @@ async function api(action, b) {
         throw Error('Conversation changed')
       }
       const memory = museAgent ? '' : readMemory(cwd)
-      const files = (b.files || []).map((f) => {
+      const files = attached.map((f) => {
         const name = path
           .basename(f.name)
           .replace(/[^\p{L}\p{N}._ -]/gu, '_')
           .slice(-100)
         const file =
           assetDir(cwd, 'Attachments') + '/' + randomUUID() + '-' + name
-        fs.writeFileSync(file, Buffer.from(f.data, 'base64'))
+        if (f.source) uploads.move(f.source, file)
+        else fs.writeFileSync(file, Buffer.from(f.data, 'base64'))
         return {
           name,
           path: file,
           mime: f.mime,
           image: /^image\/(png|webp|jpeg|gif)$/.test(f.mime),
+          large: f.bytes > MAX_INLINE_IMAGE,
         }
       })
       if (switching) {
@@ -975,7 +999,7 @@ async function api(action, b) {
             {
               ...b,
               text: promptText,
-              files,
+              files: files.map((f) => (f.large ? { ...f, image: false } : f)),
               skills: selected,
               captureKey,
               connectors: !!session,
@@ -1092,8 +1116,33 @@ const server = http.createServer(async (req, res) => {
       return await storage.download(url.searchParams.get('path'), res)
     if (req.method === 'POST' && url.pathname === '/upload') {
       check(req.headers['x-lz12'] === '1')
-      await storage.upload(req, url)
+      const q = url.searchParams
+      await localized(req, async () => {
+        const source = driveUploads.claim(q.get('id'), Number(q.get('size')))
+        await storage.place(source, q.get('path'), q.get('name'))
+      })
       return res.end('{}')
+    }
+    if (url.pathname === '/upload-chat' || url.pathname === '/upload-file') {
+      check(req.headers['x-lz12'] === '1')
+      const id = url.searchParams.get('id'),
+        store = url.pathname === '/upload-file' ? driveUploads : uploads
+      const result = await localized(req, async () => {
+        // Reject an unusable target before transferring anything
+        if (req.method === 'GET' && url.searchParams.has('name'))
+          await storage.target(
+            url.searchParams.get('path'),
+            url.searchParams.get('name'),
+          )
+        return req.method === 'POST'
+          ? store.append(req, url)
+          : req.method === 'DELETE'
+            ? store.remove(id)
+            : store.status(id)
+      })
+      return res
+        .writeHead(200, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify(result))
     }
     if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
       check(req.headers['x-lz12'] === '1')
@@ -1101,7 +1150,7 @@ const server = http.createServer(async (req, res) => {
         parts = []
       for await (const chunk of req) {
         size += chunk.length
-        check(size < 18000000, translateUI('附件总大小不能超过 12 MB'))
+        check(size < 18000000, translateUI('请求内容过大'))
         parts.push(chunk)
       }
       const value = await localized(req, () =>

@@ -223,19 +223,39 @@ export function createStorage(home, state) {
     }
     throw Error(translateUI('未知操作'))
   }
+  async function target(folder, name) {
+    const parent = await resolve(folder),
+      dest = guard(parent + '/' + leaf(name))
+    assert((await fs.lstat(parent)).isDirectory())
+    await fs.lstat(dest).then(
+      () => {
+        throw Error(translateUI('目标已存在'))
+      },
+      (e) => {
+        if (e.code !== 'ENOENT') throw e
+      },
+    )
+    return dest
+  }
   return {
-    async upload(req, url) {
-      const folder = await resolve(url.searchParams.get('path')),
-        dest = guard(folder + '/' + leaf(url.searchParams.get('name')))
-      const tmp = folder + '/.lz12-upload-' + randomUUID()
-      const handle = await fs.open(tmp, 'wx')
+    target,
+    // Move a finished upload into the folder without replacing anything
+    async place(source, folder, name) {
+      const dest = await target(folder, name)
+      await fs.chmod(source, 0o644)
       try {
-        await pipeline(req, handle.createWriteStream())
-        await fs.link(tmp, dest)
-      } finally {
-        await handle.close()
-        await fs.rm(tmp, { force: true })
+        await fs.link(source, dest)
+      } catch (e) {
+        if (e.code !== 'EXDEV') throw e
+        const tmp = path.dirname(dest) + '/.ray-upload-' + randomUUID()
+        try {
+          await fs.copyFile(source, tmp)
+          await fs.link(tmp, dest)
+        } finally {
+          await fs.rm(tmp, { force: true })
+        }
       }
+      await fs.rm(source, { force: true })
     },
     action(b) {
       const r = serial.then(() => act(b))

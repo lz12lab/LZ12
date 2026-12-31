@@ -11,13 +11,13 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI、Claude Code、Google 
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.9.0/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.1/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.9.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -181,7 +181,7 @@ Claude、Codex 或 Antigravity 运行时，按 Enter 或点“插话”，可把
 `LZ12_INSTALL_DOCKER=auto`（默认）或 `0` 跳过引擎安装。如需新装用户级引擎，使用普通账号执行以下命令。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.1/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.9.0/install.sh
 LZ12_INSTALL_DOCKER=rootless bash install.sh
 ```
 
@@ -195,6 +195,8 @@ systemctl --user status lz12-docker
 ## 主要功能
 
 - **文件管理器**支持新建、编辑、移动、上传、下载、恢复、选择永久删除和清空回收站。
+- **断点续传**：聊天附件（单个 2 GB 以内）和文件管理器上传（不限大小）显示进度，断网后自动续传。刷新页面后重新选同一个文件即可接着传。超过 5 MB 的图片只把路径交给助手。
+- **项目改名**：在侧边栏的项目菜单里修改名称。只改面板里的显示名称，文件夹不变。
 - **开发工具**包括终端、Git 差异、分支、工作树和代码审查。
 - **浏览器**支持在工作台内导航、滚动、输入、截图。支持人工和 AI 控制模式切换。
 - **自动化**支持本地技能、缓存插件、常用站点及服务运行期间的定时任务。

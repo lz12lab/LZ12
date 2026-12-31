@@ -11,13 +11,13 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.9.0/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.1/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.9.0/install.sh
 less install.sh
 bash install.sh
 ```
@@ -180,7 +180,7 @@ Open a container, choose **Ask AI → Ask each time → Add to chat**, review th
 Use the following command as a regular user to install a user-level engine.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.8.1/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.9.0/install.sh
 LZ12_INSTALL_DOCKER=rootless bash install.sh
 ```
 
@@ -194,6 +194,8 @@ systemctl --user status lz12-docker
 ## Workspace tools
 
 - **Project files** — create, edit, move, upload and download files. Restore trash items or permanently delete a selection.
+- **Resumable uploads** — chat attachments (up to 2 GB per file) and file manager uploads (no size limit) show progress and resume after a disconnect. After reloading the page, choose the same file again to continue. Images over 5 MB are given to assistants by path.
+- **Project names** — rename a project from its sidebar menu. Only the name shown in LZ12 changes; the folder stays the same.
 - **Development** — inspect Git changes, review code, manage branches and worktrees, and open an interactive terminal.
 - **Browser** — switch between manual and AI control, navigate tabs, type, scroll and take screenshots.
 - **Automation** — browse locally available skills and cached plugins, save sites and schedule tasks while LZ12 is running.
