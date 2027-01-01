@@ -11,20 +11,29 @@ LZ12 是一款自托管的 Web 工作台，把 Codex CLI、Claude Code、Google 
 使用普通用户运行，支持 Debian 和 Ubuntu 的 x86-64、ARM64 环境。请勿使用 root 身份运行。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.9.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.10.0/install.sh | bash
 ```
 
 也可以先[查看脚本](install.sh)，再下载执行。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.9.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.10.0/install.sh
 less install.sh
 bash install.sh
 ```
 
 脚本会检查基础依赖，将校验过的 Node.js 24 独立安装在 `~/.local/share/lz12/node`，按需安装缺少的 CLI 和 官方 Google Chrome 稳定版及桌面依赖，构建应用，并在用户级 systemd 可用时启动服务。缺少系统软件包时可能需要 sudo。没有 systemd 时，运行 `~/.local/bin/lz12` 启动。
 
-1. 选择访问方式（见[远程使用](#远程使用)）。仅本机模式请在安装机器打开 [http://127.0.0.1:3002](http://127.0.0.1:3002)。
+安装开始时只问两件事，之后无需操作：
+
+- **从哪里访问？** 只在这台电脑、家里局域网，或经 Tailscale 在任何地方。
+- **面板密码。** 局域网和 Tailscale 必须设置，仅本机可以跳过。
+
+可选组件（助手 CLI、Chrome）装失败时，LZ12 照常装好，最后列出缺哪些。
+
+**排错。** 运行 `~/.local/bin/lz12-doctor`，它检查服务、登录、网络入口和各助手，并给出每个问题的修复方法。安装日志在 `~/.local/state/lz12/install.log`。重新运行安装命令是安全的，数据会保留。
+
+1. 打开安装结束时显示的网址（附手机可扫的二维码）。本机是 [http://127.0.0.1:3002](http://127.0.0.1:3002)。
 2. 打开终端，按需运行 `codex login`、`claude auth login` 或 `agy login --no-browser`。远程主机上的 Codex 可尝试 `codex login --device-auth`。完成后在设置里刷新账号状态。如果 Codex 模型列表为空，在终端运行一次 `codex` 后刷新。
 3. 打开个人目录下的可信文件夹，选择助手、模型和权限等级，开始对话。
 
@@ -65,22 +74,17 @@ Claude Code、Codex 和 Antigravity 的普通对话由它们自己管理和压�
 
 ### 远程使用
 
-**安装时选择访问方式。** 首次安装回车默认仅本机访问。升级默认沿用原模式和设备授权。无交互终端时可设置 `LZ12_ACCESS=local`、`ssh` 或 `tailscale`。前两项仅监听本机回环地址，SSH 模式会打印隧道命令，保留现有 SSH 配置。
+安装时选择，之后可在 **设置 → 登录与安全 → 网络访问** 里更改。升级沿用当前选择。没有终端时可设 `LZ12_ACCESS=local`；远程方式需要先设好密码。
 
-### Tailscale
+- **仅本机。** 只监听 `127.0.0.1`，从别处访问请用 SSH 隧道。
+- **家里局域网。** 另外监听局域网地址，只接受同一网段。这是明文 HTTP，同一网络里的人可能截获密码和内容，只在可信网络使用。
+- **Tailscale。** 需要时自动安装 Tailscale，显示二维码登录，并等待你的手机或电脑加入。**登录同一 Tailscale 账号的所有设备（不含打了标签的节点）都能打开面板**，别人的设备和共享给你的设备不行。传输由 Tailscale 加密。主机需要标准的 `tailscale0` 网卡，且本身不能是带标签的节点。
 
-1. 先让手机或电脑加入自己的 Tailscale 网络。服务器安装时选 **3**。若未安装 Tailscale，脚本会调用[官方 Linux 安装程序](https://tailscale.com/install.sh)，启用新服务的开机自启，首次登录时关闭接收 DNS 配置和子网路由。已在线的节点直接复用，已暂停的节点和原有自启设置保持不变。
-2. 首次登录请打开终端中的私密链接或扫描二维码，按需在管理后台批准设备。然后从列表选择允许访问的**客户端** IPv4，多个地址用英文逗号分隔。请确保 Tailscale 访问策略允许访问工作台端口，安装器不会修改策略。
-3. 在授权设备上打开终端显示的 `http://<服务器的 Tailscale IP>:3002/`。使用数字 IPv4 地址，传输由 Tailscale 加密。服务器需要标准 Linux `tailscale0` 网卡。
+### 密码与两步验证
 
-**请只授权个人设备。** LZ12 没有独立的网页登录认证，能使用授权设备的人也能操作主机终端和文件。避免共享主机、公开转发、Funnel 或未认证的反向代理。额外监听端口约每 15 秒根据本机 Tailscale 状态核对服务器节点 ID、客户端 IP 与节点 ID。校验失败时暂停远程访问，保留本机入口。断开连接不会取消运行中的任务。
+没设密码时远程入口保持关闭。在主机上用 `~/.local/bin/lz12-passwd` 设置或重设（另有 `unlock`、`off2fa`、`disable`、`status`），只保存 scrypt 哈希。同一地址错 5 次锁 15 分钟，之后翻倍，最长 24 小时；一小时内累计错 20 次暂停新登录一小时。两步验证（验证器 App）可在设置里开启。
 
-重新运行下载的脚本并指定客户端 IP，可替换整个授权列表。改选 **1** 可关闭远程入口，Tailscale 仍保留并维持连接。手动启动的工作台需重启才能生效。以下命令按需二选一，示例地址请替换成自己的设备地址。
-
-```bash
-LZ12_ACCESS=tailscale LZ12_TS_PEERS='100.100.10.2,100.100.10.3' bash install.sh
-LZ12_ACCESS=local bash install.sh
-```
+能登录的人就能操作主机终端和文件。不要通过公网、Funnel 或反向代理公开面板。
 
 密钥仓库、Muse 配对和 OAuth 回调仍保留在本机。使用这些功能时请通过下面的隧道打开回环地址上的工作台。
 
@@ -181,7 +185,7 @@ Claude、Codex 或 Antigravity 运行时，按 Enter 或点“插话”，可把
 `LZ12_INSTALL_DOCKER=auto`（默认）或 `0` 跳过引擎安装。如需新装用户级引擎，使用普通账号执行以下命令。
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.9.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.10.0/install.sh
 LZ12_INSTALL_DOCKER=rootless bash install.sh
 ```
 

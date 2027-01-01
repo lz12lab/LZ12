@@ -1,5 +1,7 @@
 import { dockerService, dockerTarget } from './docker.mjs'
-import { watchTailnet, trustedRequest } from './tailscale.mjs'
+import { createAuth } from './auth.mjs'
+import { loginPage } from './auth-page.mjs'
+import { network } from './network.mjs'
 import { compact, background, selfManaged } from './compact.mjs'
 import { trustedPeer } from './vault/peer.mjs'
 import {
@@ -40,6 +42,7 @@ const host = process.env.LZ12_HOST || '127.0.0.1',
 const peers = new Set([process.env.LZ12_PEER || '127.0.0.1'])
 fs.mkdirSync(dir + '/uploads', { recursive: true })
 const uploads = chatUploads(dir)
+const guard = createAuth(dir)
 const driveUploads = chatUploads(dir, 'partial-files', Number.MAX_SAFE_INTEGER)
 const start = home + '/Documents/LZ12'
 fs.mkdirSync(start, { recursive: true })
@@ -1044,12 +1047,11 @@ setInterval(async () => {
     sync()
   }
 }, 15000).unref()
-let tailnet
 const localHost = (req) => req.socket.localAddress
 const requestOrigin = (req) => 'http://' + localHost(req) + ':' + port
-// The second listener checks its own node allowlist before forwarding events.
+// Extra listeners (network.mjs) verify their peers before forwarding events.
 const allowed = (req) =>
-  (trustedRequest(req) ||
+  (net.trusted(req) ||
     (localHost(req) === host && peers.has(req.socket.remoteAddress))) &&
   req.headers.host === localHost(req) + ':' + port &&
   (!req.headers.origin || req.headers.origin === requestOrigin(req))
@@ -1065,10 +1067,31 @@ const server = http.createServer(async (req, res) => {
       port,
   )
   if (!allowed(req)) return res.writeHead(403).end()
-  if (tailnet?.ready() && !trustedRequest(req))
-    res.setHeader('X-LZ12-Tailnet', 'ready')
   try {
     const url = new URL(req.url, requestOrigin(req))
+    if (url.pathname.startsWith('/auth/'))
+      return await guard.handle(req, res, url, requestOrigin(req))
+    // With a password set, only the sign-in page and its icon are public
+    if (url.pathname !== '/mark.svg' && !guard.valid(guard.token(req))) {
+      if (req.method !== 'GET' || url.pathname !== '/') {
+        res.setHeader('Connection', 'close')
+        return res
+          .writeHead(401, { 'Content-Type': 'application/json' })
+          .end(
+            JSON.stringify({
+              error: localized(req, () => translateUI('请先登录')),
+            }),
+          )
+      }
+      const nonce = randomUUID()
+      res.setHeader(
+        'Content-Security-Policy',
+        `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; object-src 'none'`,
+      )
+      return res
+        .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        .end(loginPage(nonce))
+    }
     if (req.method === 'GET' && url.pathname === '/vault') {
       const location = localHost(req) === host && vaultAddress()
       if (!location)
@@ -1179,10 +1202,19 @@ const server = http.createServer(async (req, res) => {
   }
 })
 const ws = new WebSocketServer({ noServer: true, maxPayload: 1000000 })
+// Signing out, a new password or expiry also ends live connections and terminals
+setInterval(() => {
+  for (const w of ws.clients) if (!guard.valid(w.session)) w.terminate()
+}, 2000).unref()
+const net = network({ dir, server, port, host, auth: guard })
+guard.attach(net)
 server.on('upgrade', (req, socket, head) => {
   if (!allowed(req) || req.headers.origin !== requestOrigin(req))
     return socket.destroy()
+  const session = guard.token(req)
+  if (!guard.valid(session)) return socket.destroy()
   ws.handleUpgrade(req, socket, head, (w) => {
+    w.session = session
     const url = new URL(req.url, requestOrigin(req))
     if (url.pathname === '/events') {
       watchers.add(w)
@@ -1383,9 +1415,6 @@ http
   .listen(sock)
 server.listen(port, host, () => {
   console.log('LZ12 listening ' + origin)
-  if (process.env.LZ12_TAILNET && host === '127.0.0.1') {
-    tailnet = watchTailnet(server, port, JSON.parse(process.env.LZ12_TAILNET))
-  }
   if (host === '127.0.0.1' && process.env.LZ12_VAULT !== '0')
     startVault(dir, Number(process.env.LZ12_VAULT_PORT || port + 1), () => {
       projectList = null
@@ -1393,7 +1422,7 @@ server.listen(port, host, () => {
     })
 })
 process.on('SIGTERM', async () => {
-  tailnet?.stop()
+  net.stop()
   teams.shutdown()
   for (const j of jobs.values()) j.stop()
   save()

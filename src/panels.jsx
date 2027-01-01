@@ -27,6 +27,7 @@ export async function api(action, data = {}) {
     },
     body: JSON.stringify(data),
   })
+  if (r.status === 401) location.reload()
   const json = await r.json()
   if (!r.ok) throw Error(json.error || translateUI('请求失败'))
   return json

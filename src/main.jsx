@@ -10,6 +10,7 @@ import { summary } from '../digest.mjs'
 import { QuotaDetails, QuotaMeter, useQuota } from './Quota'
 import MusePair from './MusePair'
 import Connectors from './Connectors'
+import Security from './Security'
 import {
   MAX_FILE,
   sameFile,
@@ -931,6 +932,11 @@ function App() {
       ws.onopen = refresh
       ws.onclose = () => {
         connect(false)
+        // Back to the sign-in page once the session ends
+        fetch('/auth/state')
+          .then((r) => r.json())
+          .then((s) => s.authed || location.reload())
+          .catch(() => {})
         if (!closed) retry = setTimeout(start, 1600)
       }
     }
@@ -3332,6 +3338,8 @@ function App() {
                 <Keyboard />
                 {translateUI('键盘快捷键')}
               </button>
+              <hr />
+              <Security />
               <hr />
               <button
                 style={{ color: '#dc4747' }}

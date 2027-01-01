@@ -11,22 +11,31 @@ English is the default. Choose **Settings → Language → 简体中文** for Ch
 Run as a regular user on a personal Linux machine. The installer targets Debian and Ubuntu on x86-64 and ARM64.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.9.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lz12lab/LZ12/v1.10.0/install.sh | bash
 ```
 
 To inspect the installer first, [read the script](install.sh) or download and run it separately.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.9.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.10.0/install.sh
 less install.sh
 bash install.sh
 ```
 
-1. Open **[http://127.0.0.1:3002](http://127.0.0.1:3002)**. If user systemd is unavailable, run `~/.local/bin/lz12` in a terminal first.
+The installer asks two things at the start, then runs on its own:
+
+- **Where will you open LZ12 from?** This computer only, your home network, or anywhere through Tailscale.
+- **A panel password.** Required for the home network and Tailscale, optional for this computer only.
+
+1. Open the address printed at the end (with a QR code for phones). On this computer it is **[http://127.0.0.1:3002](http://127.0.0.1:3002)**. If user systemd is unavailable, run `~/.local/bin/lz12` in a terminal first.
 2. Sign into the CLI you want to use. In the LZ12 terminal run `codex login`, `claude auth login` or `agy login --no-browser`. For a remote Codex host, use `codex login --device-auth` if available. Check **Settings → Assistant accounts** after sign-in. If the Codex model list is empty, run `codex` once in the terminal, then refresh.
 3. Open a trusted project folder under your home directory. Select an assistant, model and permission level before sending your first request.
 
-The installer checks prerequisites, installs a checksum-verified private Node.js 24 runtime under `~/.local/share/lz12/node`, builds from the lockfile, installs missing CLIs and sets up Google Chrome Stable and its desktop dependencies on Debian/Ubuntu. It may request sudo for missing system packages. Sign in to AI providers separately. For a minimal installation, set `LZ12_INSTALL_BROWSER=0` to skip browser setup.
+The installer checks prerequisites, installs a checksum-verified private Node.js 24 runtime under `~/.local/share/lz12/node`, builds from the lockfile, installs missing CLIs and sets up Google Chrome Stable and its desktop dependencies on Debian/Ubuntu. It may request sudo for missing system packages. If an optional component (an assistant CLI or Chrome) fails to install, LZ12 is still installed and the installer lists what is missing.
+
+**Troubleshooting.** Run `~/.local/bin/lz12-doctor`. It checks the service, sign-in, network entries and assistants and says how to fix each problem. The install log is `~/.local/state/lz12/install.log`. Running the install command again is safe and keeps your data.
+
+Sign in to AI providers separately. For a minimal installation, set `LZ12_INSTALL_BROWSER=0` to skip browser setup.
 
 ### Google Chrome and server usage
 
@@ -77,22 +86,17 @@ The installer downloads Antigravity CLI 1.6.3 for Linux x64 or ARM64 if missing 
 
 ### Remote access
 
-**Choose access during installation.** Press Enter for local access on a new installation. Upgrades keep the previous mode and device selection by default. Without a terminal, set `LZ12_ACCESS=local`, `ssh` or `tailscale`. The first two modes listen only on loopback. SSH mode prints a tunnel command and leaves your SSH server unchanged.
+Choose during installation, or change later in **Settings → Sign-in and security → Network access**. Upgrades keep the current choice. Without a terminal, set `LZ12_ACCESS=local`; remote choices need a password to exist first.
 
-### Tailscale
+- **This computer only.** Listens on `127.0.0.1`. Use an SSH tunnel from elsewhere.
+- **Home network.** Also listens on the private LAN address and accepts the same subnet. This is plain HTTP: others on that network could capture your password and data. Use it only on a network you trust.
+- **Tailscale.** The installer installs Tailscale if needed, shows a QR code to sign in, and waits for your phone or computer to join. **Every untagged device signed in to your Tailscale account can reach the panel**; devices shared with you or owned by others cannot. Traffic is encrypted by Tailscale. The host needs a standard `tailscale0` interface and must not be a tagged node.
 
-1. Connect your phone or computer to your tailnet. Choose **3** on the server. LZ12 uses the [official Linux installer](https://tailscale.com/install.sh) if Tailscale is missing, enables the new daemon at boot and requests no DNS changes or subnet routes on first login. It reuses a running node and leaves stopped nodes and existing startup settings alone.
-2. For a new login, open the private URL or scan the QR code, then approve the device if your network requires it. Select one or more **client** IPv4 addresses from the list, separated by commas. Allow access to the workspace port in your tailnet policy. The installer does not edit access policies.
-3. On a selected device open the printed `http://<server-tailnet-ip>:3002/` address. The transport is encrypted by Tailscale. Use the numeric IPv4 address. The server needs a standard Linux `tailscale0` interface.
+### Password and two-step verification
 
-**Only trust personal devices.** LZ12 has no separate web login. Anyone on an approved device can use the host shell and files. Do not use a shared host, public forwarding, Funnel or an unauthenticated proxy. The additional listener checks the server ID and client IP/ID pairs against local Tailscale status about every 15 seconds. Loss of verification pauses remote access while loopback stays available. Closing a connection does not cancel running tasks.
+Remote entries stay closed until a password is set. Set or reset it on the host with `~/.local/bin/lz12-passwd` (`unlock`, `off2fa`, `disable`, `status`). Only a scrypt hash is stored. Five wrong attempts from one address lock it for 15 minutes, doubling up to 24 hours; 20 failures within an hour pause all new sign-ins for an hour. Two-step verification with an authenticator app is optional and turned on in Settings.
 
-To replace the entire device list, supply your own client IPs when rerunning the downloaded script. Choose one of these commands. To remove remote access, choose **1**. This keeps Tailscale installed and connected. Restart any manually launched workspace for changes to apply.
-
-```bash
-LZ12_ACCESS=tailscale LZ12_TS_PEERS='100.100.10.2,100.100.10.3' bash install.sh
-LZ12_ACCESS=local bash install.sh
-```
+Anyone who can sign in can use the host shell and files. Do not publish the panel to the internet, through Funnel or through a reverse proxy.
 
 The vault, Muse pairing and OAuth callbacks stay on loopback. Use the tunnel below and open the loopback workspace for those flows.
 
@@ -180,7 +184,7 @@ Open a container, choose **Ask AI → Ask each time → Add to chat**, review th
 Use the following command as a regular user to install a user-level engine.
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.9.0/install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/lz12lab/LZ12/v1.10.0/install.sh
 LZ12_INSTALL_DOCKER=rootless bash install.sh
 ```
 
@@ -245,8 +249,7 @@ Set these variables when running the downloaded installer with Bash.
 
 | Variable | Default | Use |
 | --- | --- | --- |
-| `LZ12_ACCESS` | `local` | Choose local, ssh or tailscale on first install |
-| `LZ12_TS_PEERS` | Prompt | Comma-separated client IPv4 addresses |
+| `LZ12_ACCESS` | Ask | `local`, `lan` or `tailscale` |
 | `LZ12_PORT` | `3002` | Pick a free loopback port |
 | `LZ12_SERVICE` | `1` | Set to `0` for foreground launch only |
 | `LZ12_INSTALL_DOCKER` | `auto` | `auto` or `0` skip engine installation. Use `rootless` or `1` to install a user service |

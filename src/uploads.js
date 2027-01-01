@@ -68,6 +68,7 @@ function request(job, method, query, body, progress) {
       try {
         data = JSON.parse(x.responseText)
       } catch {}
+      if (x.status === 401) location.reload()
       if (x.status === 200 && data) return resolve(data)
       const error = Error(data?.error || '')
       error.fatal = x.status === 400 && !!data?.error

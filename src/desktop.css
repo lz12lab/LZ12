@@ -824,3 +824,48 @@ select {
   background: #2f7d4f;
   transition: width 0.2s;
 }
+
+.security h4 {
+  margin: 4px 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.security .securityRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.security .securityRow span {
+  margin-right: auto;
+}
+.security form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0;
+}
+.security form img {
+  width: 200px;
+  max-width: 100%;
+  align-self: center;
+  background: #fff;
+  border-radius: 8px;
+}
+.security code {
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.security small {
+  white-space: normal;
+}
+.security small.failed {
+  color: #d44;
+}
+.security details small {
+  display: block;
+}
+
+.security .securityRow input[type='checkbox'] { width: auto; flex: none; margin: 0; }
+.security .securityRow { min-height: 30px; flex-wrap: nowrap; }
+.security .securityRow span, .security .securityRow small { white-space: nowrap; }
+.security > small, .security details small { display: block; overflow-wrap: anywhere; }

@@ -1,45 +1,31 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { select, verified, trustedRequest } from './tailscale.mjs'
-const device = (n) => ({
-  ID: 'node' + n,
-  TailscaleIPs: ['100.100.10.' + n, 'fd00::' + n],
-})
-const state = {
+import { owned, devices, sameAccount } from './tailscale.mjs'
+
+const ip = (n) => '100.100.10.' + n
+const self = { UserID: 7, TailscaleIPs: [ip(1)] }
+const status = {
   BackendState: 'Running',
-  Self: device(1),
-  Peer: { a: device(2), b: device(3), c: device(4) },
+  Self: self,
+  Peer: {
+    mine: { UserID: 7, TailscaleIPs: [ip(2)], HostName: 'phone' },
+    shared: { UserID: 8, TailscaleIPs: [ip(3)] },
+    tagged: { UserID: 7, Tags: ['tag:ci'], TailscaleIPs: [ip(4)] },
+    expired: { UserID: 7, Expired: true, TailscaleIPs: [ip(5)] },
+  },
 }
-const nic = { tailscale0: [{ address: '100.100.10.1' }] }
-const config = select(state, '100.100.10.2, 100.100.10.3')
-test('Explicit peers only', () => {
-  assert.deepEqual(
-    [...verified(state, config, nic).allowed],
-    ['100.100.10.2', '100.100.10.3'],
-  )
-  for (const bad of [
-    '',
-    '*',
-    '0.0.0.0',
-    '127.0.0.1',
-    '100.100.10.1',
-    '100.100.10.7',
-    '100.100.10.2,',
-  ])
-    assert.throws(() => select(state, bad))
-  assert.equal(
-    trustedRequest({ headers: { 'x-forwarded-for': '100.100.10.2' } }),
-    false,
-  )
+const whois = (n, extra = {}) => ({ Node: { User: 7, Addresses: [ip(n) + '/32'], ...extra } })
+
+test('Only devices of the same account', () => {
+  assert.equal(owned(status, whois(2), ip(2)), true)
+  assert.equal(owned(status, whois(2, { User: 8 }), ip(2)), false)
+  assert.equal(owned(status, whois(2, { Tags: ['tag:ci'] }), ip(2)), false)
+  assert.equal(owned(status, whois(2), ip(3)), false)
+  assert.equal(owned({ ...status, BackendState: 'Stopped' }, whois(2), ip(2)), false)
+  assert.equal(owned({ ...status, Self: { ...self, Tags: ['tag:server'] } }, whois(2), ip(2)), false)
+  assert.deepEqual(devices(status).map((p) => p.HostName), ['phone'])
 })
-test('Pause on lost interface, changed node, reassignment, logout or expiry', () => {
-  for (const update of [
-    { Self: device(5) },
-    { BackendState: 'Stopped' },
-    { Self: { ...device(1), ID: 'new' } },
-    { Peer: { a: { ...device(2), ID: 'other' } } },
-    { Peer: { a: { ...device(2), Expired: true } } },
-  ])
-    assert.throws(() => verified({ ...state, ...update }, config, nic))
-  assert.throws(() => verified(state, config, { eth0: nic.tailscale0 }))
+test('A failing Tailscale command denies access', () => {
+  assert.equal(sameAccount(ip(9), () => { throw Error('down') }), false)
+  assert.equal(sameAccount(ip(2), (a) => (a[0] === 'status' ? status : whois(2))), true)
 })

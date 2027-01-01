@@ -1,15 +1,10 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-import { networkInterfaces } from 'node:os'
+// Tailscale access: only devices signed in to the same account as this host.
+import { execFileSync } from 'node:child_process'
 import { isIPv4 } from 'node:net'
-import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { readFileSync } from 'node:fs'
 
-const fromTailnet = new WeakSet()
-export const trustedRequest = (req) => fromTailnet.has(req)
-const run = promisify(execFile)
-const ip = (node) =>
+export const tailnetIP = (node) =>
   node?.TailscaleIPs?.find(
     (a) =>
       isIPv4(a) &&
@@ -17,160 +12,67 @@ const ip = (node) =>
       +a.split('.')[1] >= 64 &&
       +a.split('.')[1] <= 127,
   )
-const valid = (node) =>
-  node && /^[a-zA-Z0-9_-]+$/.test(node.ID || '') && ip(node) && !node.Expired
+
+// Tagged nodes belong to no person, so they never count as the same account.
+export function owned(status, whois, address) {
+  const self = status?.Self,
+    node = whois?.Node
+  return !!(
+    status?.BackendState === 'Running' &&
+    self?.UserID &&
+    !self.Tags?.length &&
+    node &&
+    !node.Tags?.length &&
+    node.User === self.UserID &&
+    node.Addresses?.includes(address + '/32')
+  )
+}
+
+// Other devices of this account, for the installer.
 export function devices(status) {
-  if (status.BackendState !== 'Running' || !valid(status.Self))
-    throw Error('Tailscale needs a running node with a Tailscale IPv4 address.')
+  if (status.BackendState !== 'Running' || !status.Self?.UserID) return []
+  if (status.Self.Tags?.length) return []
   return Object.values(status.Peer || {}).filter(
-    (p) => valid(p) && p.ID !== status.Self.ID && ip(p) !== ip(status.Self),
+    (p) =>
+      p.UserID === status.Self.UserID && !p.Tags?.length && !p.Expired && tailnetIP(p),
   )
-}
-export function select(status, selected) {
-  const peers = devices(status)
-  const chosen = selected
-    .split(',')
-    .map((a) => peers.find((p) => ip(p) === a.trim()))
-  if (chosen.some((p) => !p))
-    throw Error(
-      'Select one or more listed device IPv4 addresses, separated by commas.',
-    )
-  return {
-    self: status.Self.ID,
-    peers: Object.fromEntries(chosen.map((p) => [ip(p), p.ID])),
-  }
-}
-export function verified(status, config, interfaces) {
-  const peers = devices(status)
-  const host = ip(status.Self)
-  if (
-    status.Self.ID !== config.self ||
-    !interfaces.tailscale0?.some((a) => a.address === host)
-  )
-    throw Error('Node or interface unavailable')
-  const allowed = new Set(
-    peers.filter((p) => config.peers[ip(p)] === p.ID).map(ip),
-  )
-  if (!allowed.size) throw Error('No trusted peer available')
-  return { host, allowed }
 }
 
-// Keep the loopback server independent of tailscaled, including at boot.
-export function watchTailnet(
-  server,
-  port,
-  config,
-  read = async () => {
-    const { stdout } = await run(config.bin, ['status', '--json'], {
-      timeout: 5000,
+const cache = new Map()
+const query = (bin, args) =>
+  JSON.parse(
+    execFileSync(bin, args, {
+      timeout: 2000,
       maxBuffer: 8 * 1024 * 1024,
-    })
-    return verified(JSON.parse(stdout), config, networkInterfaces())
-  },
-) {
-  let active,
-    timer,
-    stopped = false,
-    waiting = false
-  const close = () => {
-    if (!active) return
-    active.listener.close()
-    for (const socket of active.sockets) socket.destroy()
-    active = null
-  }
-  async function refresh() {
-    try {
-      const { host, allowed } = await read()
-      if (stopped) return
-      if (active?.host !== host) {
-        close()
-        const listener = createServer(),
-          sockets = new Set()
-        active = { host, allowed, listener, sockets }
-        listener.on('connection', (socket) => {
-          if (
-            active?.listener !== listener ||
-            !active.allowed.has(socket.remoteAddress)
-          )
-            return socket.destroy()
-          sockets.add(socket)
-          socket.once('close', () => sockets.delete(socket))
-        })
-        for (const event of ['request', 'upgrade'])
-          listener.on(event, (req, ...args) => {
-            if (
-              active?.listener !== listener ||
-              !active.allowed.has(req.socket.remoteAddress)
-            )
-              return req.socket.destroy()
-            fromTailnet.add(req)
-            server.emit(event, req, ...args)
-          })
-        listener.on('error', (err) => {
-          console.error('Tailscale listener:', err.code)
-          if (active?.listener === listener) close()
-        })
-        listener.listen(port, host, () =>
-          console.log('LZ12 Tailscale listener ready on port ' + port),
-        )
-      } else {
-        active.allowed = allowed
-        for (const socket of active.sockets)
-          if (!allowed.has(socket.remoteAddress)) socket.destroy()
-      }
-      waiting = false
-    } catch {
-      close()
-      if (!waiting)
-        console.warn(
-          'Tailscale access paused. Check node, trusted devices and tailscale0.',
-        )
-      waiting = true
-    } finally {
-      if (!stopped) timer = setTimeout(refresh, 15000).unref()
-    }
-  }
-  refresh()
-  return {
-    ready: () => !!active?.listener.listening,
-    stop() {
-      stopped = true
-      clearTimeout(timer)
-      close()
-    },
-  }
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }),
+  )
+export function sameAccount(address, run = (args) => query('tailscale', args)) {
+  const hit = cache.get(address)
+  if (hit?.until > Date.now()) return hit.ok
+  let ok = false
+  try {
+    ok = owned(run(['status', '--json']), run(['whois', '--json', address]), address)
+  } catch {}
+  if (cache.size > 500) cache.clear()
+  cache.set(address, { ok, until: Date.now() + 15000 })
+  return ok
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+// Used by install.sh: node tailscale.mjs state|ip|tagged|peers <status.json>
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const [mode, file, selected, bin] = process.argv.slice(2)
+    const [mode, file] = process.argv.slice(2)
     const status = JSON.parse(readFileSync(file, 'utf8'))
     if (mode === 'state') console.log(status.BackendState)
-    else if (mode === 'list') {
-      const peers = devices(status)
-      if (!peers.length)
-        throw Error(
-          'No visible peers. Connect your client to this tailnet first.',
-        )
-      for (const p of peers)
-        console.log(
-          ip(p),
-          String(p.HostName).replace(/[^A-Za-z0-9_.-]/g, '_'),
-          p.Online ? 'online' : 'offline',
-        )
-    } else if (mode === 'save' || mode === 'reuse') {
-      const cfg =
-        mode === 'reuse' ? JSON.parse(selected) : select(status, selected)
-      const { host } = verified(status, cfg, networkInterfaces())
-      console.log(JSON.stringify({ ...cfg, bin, host }))
-    } else throw Error('Unknown operation')
+    else if (mode === 'ip') console.log(tailnetIP(status.Self) || '')
+    else if (mode === 'tagged') console.log(status.Self?.Tags?.length ? 'yes' : 'no')
+    else if (mode === 'peers')
+      for (const p of devices(status))
+        console.log(tailnetIP(p), String(p.HostName).replace(/[^A-Za-z0-9_.-]/g, '_'))
+    else throw Error('Unknown operation')
   } catch (e) {
-    console.error(
-      e instanceof SyntaxError ? 'Invalid Tailscale status' : e.message,
-    )
+    console.error(e instanceof SyntaxError ? 'Invalid Tailscale status' : e.message)
     process.exitCode = 1
   }
 }
