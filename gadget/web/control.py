@@ -1,4 +1,4 @@
-import configparser, fcntl, json, os, re, select, signal, subprocess as sp, sys, time
+import configparser, fcntl, json, re, select, signal, subprocess as sp, sys, time
 from pathlib import Path
 
 def system(*args):

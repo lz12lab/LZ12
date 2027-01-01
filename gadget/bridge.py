@@ -1,5 +1,4 @@
 import os, sys, json, uuid, hmac, hashlib, getpass
-from pathlib import Path
 sys.path.insert(0, '/opt/lz12-muse')
 from musegadget import config, identity
 from musegadget.service import Service, run_service
